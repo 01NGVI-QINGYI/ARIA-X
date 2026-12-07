@@ -316,14 +316,26 @@ class _ScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
         if decision.host:
             self.pins[decision.host.lower().rstrip(".")] = approved
         self.ctx.scope.acquire_slot(decision.host or "")
-        # Never forward credentials to a different origin (urllib would).
-        if urllib.parse.urlsplit(absolute).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+        # Never forward credentials across an origin change (urllib would).
+        # Compare (scheme, netloc), not just the host: an https -> http
+        # downgrade on the same host is still an origin change and must not
+        # carry Authorization/Cookie in cleartext.
+        dest = urllib.parse.urlsplit(absolute)
+        origin = urllib.parse.urlsplit(req.full_url)
+        if (dest.scheme.lower(), dest.netloc.lower()) != (origin.scheme.lower(), origin.netloc.lower()):
             for header in ("Authorization", "Cookie", "Proxy-Authorization"):
                 try:
                     req.remove_header(header)
                 except (KeyError, AttributeError):
                     pass
-        self.log.append({"from": req.full_url, "to": absolute, "status": int(code)})
+        hop_cookies: list[dict[str, Any]] = []
+        try:
+            hop_cookies = [_parse_set_cookie(str(v))
+                           for v in (headers.get_all("Set-Cookie") or [])]
+        except Exception:
+            hop_cookies = []
+        self.log.append({"from": req.full_url, "to": absolute, "status": int(code),
+                         "set_cookies": hop_cookies})
         audit(self.ctx, "http_request", "redirect", absolute,
               {"from": req.full_url, "status": int(code), "host": decision.host})
         return super().redirect_request(req, fp, code, msg, headers, absolute)
@@ -487,8 +499,18 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
     }
     if session:
         payload["session"] = str(session)[:_MAX_SESSION_NAME]
-    if set_cookie_values:
-        payload["set_cookies"] = [_parse_set_cookie(v) for v in set_cookie_values]
+    if set_cookie_values or any(entry.get("set_cookies") for entry in redirects):
+        # Collect Set-Cookie across the whole chain: real login flows are
+        # often `POST -> 302 (Set-Cookie) -> 200`, so the intermediate 3xx hop
+        # carries the session cookie. Last occurrence wins per cookie name.
+        collected: dict[str, dict[str, Any]] = {}
+        for entry in redirects:
+            for cookie in entry.get("set_cookies") or []:
+                collected[cookie["name"]] = cookie
+        for value in set_cookie_values:
+            cookie = _parse_set_cookie(value)
+            collected[cookie["name"]] = cookie
+        payload["set_cookies"] = list(collected.values())
     if save_evidence:
         evidence_path = _save_evidence(ctx, {
             "request": {"url": url, "method": method,
@@ -865,6 +887,9 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     base_url = str(kwargs.get("base_url") or "").strip()
     if not base_url:
         return ToolResult.failure("base_url is required")
+    # Optional named session: probe authenticated endpoints with the same
+    # in-memory cookie jar as http_request (empty keeps the stateless default).
+    session = str(kwargs.get("session") or "").strip()[:_MAX_SESSION_NAME]
     raw_paths = kwargs.get("paths")
     if isinstance(raw_paths, str):
         paths = [p.strip() for p in raw_paths.split(",") if p.strip()]
@@ -889,7 +914,8 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
                             "error": f"scope: {getattr(exc, 'message', exc)}"})
             continue
         response = _http_request(ctx, method="GET", url=url, headers={}, body=None,
-                                 timeout=timeout, max_bytes=8192, save_evidence=False)
+                                 timeout=timeout, max_bytes=8192, save_evidence=False,
+                                 session=session)
         if not response.ok:
             results.append({"path": path or "/", "url": url, "ok": False, "error": response.error})
             continue
@@ -914,7 +940,8 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     baseline_url = urllib.parse.urljoin(base_url, f"aria-x-soft404-{baseline_token}")
     try:
         baseline_probe = _http_request(ctx, method="GET", url=baseline_url, headers={}, body=None,
-                                       timeout=timeout, max_bytes=8192, save_evidence=False)
+                                       timeout=timeout, max_bytes=8192, save_evidence=False,
+                                       session=session)
     except Exception:
         baseline_probe = ToolResult.failure("baseline unavailable")
     if baseline_probe.ok:
@@ -1157,7 +1184,9 @@ def register(registry: ToolRegistry) -> None:
             "GET a small wordlist of paths against an in-scope base URL and return status, length and "
             "content-type for each. Probes one random path as a soft-404 baseline and flags responses "
             "that match it. Parses robots.txt / sitemap.xml / HTML links into same-origin endpoint "
-            "candidates and persists new ones as endpoint assets for the planner."
+            "candidates and persists new ones as endpoint assets for the planner. "
+            "Pass session=\"name\" to probe with an authenticated session (same cookie jar as "
+            "http_request); cookie values stay redacted."
         ),
         parameters={
             "type": "object",
@@ -1165,6 +1194,9 @@ def register(registry: ToolRegistry) -> None:
                 "base_url": {"type": "string"},
                 "paths": {"type": "array", "items": {"type": "string"}},
                 "timeout": {"type": "number"},
+                "session": {"type": "string",
+                            "description": "Named in-memory cookie jar (see http_request). "
+                                           "Empty = stateless (previous behaviour)."},
             },
             "required": ["base_url"],
         },

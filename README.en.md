@@ -25,8 +25,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-374%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.4.0-orange">
+  <img alt="tests" src="https://img.shields.io/badge/tests-378%20passing-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.4.1-orange">
 </p>
 
 ---
@@ -383,9 +383,9 @@ ARIA-X integrates target scoping, risk-based approvals, and execution auditing i
 ### 2. Current Design Scope
 - **Model reasoning backed by evidence**: LLMs guide exploration, while inspectable tool outputs and recorded evidence support findings. Researchers should verify complex conclusions.
 - **Layered execution controls**: `CommandPolicy` applies heuristic command filtering. For process isolation, use the Docker backend (example config and `aria-x init` template set `network = "none"`; the in-code `SandboxConfig` default is `"bridge"`); command filtering alone is not an OS-level sandbox.
-- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.4.0 feature set.
+- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.4.1 feature set.
 - **Purpose-built orchestration**: The built-in toolkit focuses on scoped validation, state management, and reporting rather than bundling exploit payloads or third-party scanners.
-- **Clear development roadmap**: Dedicated prompt-injection classification is not implemented in v0.4.0; interrupted engagements can be continued with `aria-x run --resume`; see [Roadmap](docs/ROADMAP.md).
+- **Clear development roadmap**: Dedicated prompt-injection classification is not implemented in v0.4.1; interrupted engagements can be continued with `aria-x run --resume`; see [Roadmap](docs/ROADMAP.md).
 
 See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and vulnerability disclosure policy, and [docs/ROADMAP.md](docs/ROADMAP.md) for planned work.
 
@@ -419,13 +419,13 @@ Every run writes three self-contained artifacts to `runs/<run_id>/`:
 ### Docker
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.4.0 .
+docker build -f docker/Dockerfile -t aria-x:0.4.1 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 \
   --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
-  aria-x:0.4.0
+  aria-x:0.4.1
 ```
 
 The container image packages only ARIA-X's Python standard-library core without third-party scanners. Deploying with `docker/docker-compose.yml` requires an explicit non-empty `ARIA_X_AUTH_TOKEN` (Compose fails fast if unset or empty). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
@@ -433,7 +433,7 @@ The container image packages only ARIA-X's Python standard-library core without 
 ### Verification & Self-Check Scripts
 
 ```bash
-bash scripts/verify.sh          # runs all 374 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 378 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # runs the unit test suite only
 bash scripts/dev.sh doctor      # runs environment diagnostics
 ```
@@ -460,7 +460,7 @@ ARIA-X/
 │   ├── report/                # Markdown / HTML / findings.json renderers
 │   ├── server/                # ThreadingHTTPServer REST API and SSE stream
 │   └── web/                   # zero-CDN local web console (HTML/CSS/JS)
-├── tests/                     # 374 unit and integration tests
+├── tests/                     # 378 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap
@@ -498,7 +498,7 @@ Related repositories by the upstream authors:
 The **architectural consolidation, code implementation, unit test suite, offline verification pipeline, and bilingual documentation** of ARIA-X were developed with assistance from **DeepSeek Harness (DeepSeek-V4.1-Flash-1017)**:
 - Distilling three heterogeneous stacks (Go / Python / Go+TS) into a single Python state machine and unified SQLite schema;
 - Implementing and refactoring the orchestration engine, tool registry, LLM router, HTTP API, and local web console;
-- Authoring the 374 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
+- Authoring the 378 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
 
 All architectural trade-offs, safety boundaries, and final code were reviewed and validated by the maintainer.
 
@@ -536,5 +536,5 @@ This software is provided **"AS IS"**, without warranty of any kind, express or 
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.4.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
+  <sub>ARIA-X v0.4.1 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
 </p>

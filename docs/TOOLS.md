@@ -164,11 +164,13 @@ session_close(s_ab12cd34ef)
 - 返回 subject/issuer/SAN、有效期、是否自签名、TLS 版本/密码套件（可得时）；
 - 握手失败是正常结果。
 
-### `web_probe(base_url, paths?, timeout?)`
+### `web_probe(base_url, paths?, timeout?, session?)`
 
 - 对少量常见路径（`/`、`robots.txt`、`sitemap.xml`、`.well-known/security.txt` 等）
   发 GET，返回状态码、长度、Content-Type；
 - 路径列表可由 `paths` 覆盖；每个请求仍需 scope 授权与限速；
+- `session="name"`（v0.4.1）：带命名会话探测登录后的受保护端点
+  （与 `http_request` 同一 CookieJar，软 404 基线同样携带会话）。
 - 每次调用额外探测一个随机路径做**软 404 基线**，与基线状态/长度一致的响应标记
   `soft404_suspect`（SPA/自定义 404 全 200 的应用不再淹没资产图）；
 - 解析 `robots.txt`（Disallow/Allow）、`sitemap.xml`（`<loc>`）与 HTML 的

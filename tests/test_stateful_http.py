@@ -5,8 +5,10 @@ from __future__ import annotations
 import tempfile
 import threading
 import unittest
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from aria_x.config import AriaXConfig, SandboxConfig, ScopeConfig
 from aria_x.events import EventBus
@@ -84,6 +86,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, "cookie=" + self.headers.get("Cookie", "none"))
         elif path == "/hop":
             self._send(302, "", Location="/whoami")
+        elif path == "/login-hop":
+            # Real login shape: 302 sets the session cookie, landing page 200s.
+            self._send(302, "", Location="/whoami",
+                       Set_Cookie="hopcookie=HOP_SECRET_42x; Path=/; HttpOnly; SameSite=Lax")
+        elif path == "/auth-page":
+            if "sid=SECRET_SESSION_VALUE" in self.headers.get("Cookie", ""):
+                self._send(200, "member page")
+            else:
+                self._send(401, "auth required")
         elif path == "/jump":
             self._send(302, "", Location="http://evil.test/")
         elif path == "/challenge":
@@ -195,6 +206,57 @@ class StatefulHttpTestCase(unittest.TestCase):
         self.assertEqual(hop.data["status"], 200)
         self.assertTrue(hop.data["final_url"].endswith("/whoami"))
         self.assertIn("sid=SECRET_SESSION_VALUE", hop.data["body_excerpt"])
+
+    def test_intermediate_hop_set_cookie_is_collected_and_redacted(self):
+        """Regression: login flows are `302 (Set-Cookie) -> 200`; the cookie set
+        on the intermediate hop must reach set_cookies (value redacted)."""
+        result = self.run_tool("http_request", url=f"{self.base}/login-hop")
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.data["status"], 200)
+        cookies = {c["name"]: c for c in result.data.get("set_cookies", [])}
+        self.assertIn("hopcookie", cookies)
+        self.assertEqual(cookies["hopcookie"]["value"], "[REDACTED]")
+        self.assertTrue(cookies["hopcookie"]["attributes"].get("httponly"))
+        self.assertEqual(cookies["hopcookie"]["attributes"].get("samesite"), "Lax")
+        self.assertNotIn("HOP_SECRET_42x", result.text)
+
+    def test_https_to_http_downgrade_strips_credentials(self):
+        """Regression: same-host https -> http is an origin change; Authorization
+        and Cookie must not survive the hop (scheme+netloc comparison)."""
+        from aria_x.tools.net import _ScopedRedirectHandler
+        from aria_x.tools.scope import Decision
+        decision = Decision(True, "in scope", "https://x.test/a",
+                            host="x.test", port=443, ips=["127.0.0.1"])
+        with mock.patch.object(self.ctx.scope, "require_url", return_value=decision):
+            handler = _ScopedRedirectHandler(self.ctx, [])
+            req = urllib.request.Request(
+                "https://x.test/a",
+                headers={"Authorization": "Bearer tok", "Cookie": "sid=abc",
+                         "X-Extra": "keep"})
+            handler.redirect_request(req, None, 302, "Found", {},
+                                     "http://x.test/b")
+            self.assertIsNone(req.headers.get("Authorization"))
+            self.assertIsNone(req.headers.get("Cookie"))
+            self.assertEqual(req.headers.get("X-extra"), "keep")
+            # Same scheme + host keeps the credentials.
+            req2 = urllib.request.Request(
+                "https://x.test/a",
+                headers={"Authorization": "Bearer tok", "Cookie": "sid=abc"})
+            handler.redirect_request(req2, None, 302, "Found", {},
+                                     "https://x.test/b2")
+            self.assertEqual(req2.headers.get("Authorization"), "Bearer tok")
+
+    def test_web_probe_accepts_session_for_authenticated_probing(self):
+        self.run_tool("http_request", url=f"{self.base}/login", session="user_a")
+        anonymous = self.run_tool("web_probe", base_url=self.base, paths=["auth-page"])
+        self.assertTrue(anonymous.ok, anonymous.error)
+        self.assertEqual(
+            {i["path"]: i["status"] for i in anonymous.data["results"]}["auth-page"], 401)
+        authed = self.run_tool("web_probe", base_url=self.base, paths=["auth-page"],
+                               session="user_a")
+        self.assertTrue(authed.ok, authed.error)
+        self.assertEqual(
+            {i["path"]: i["status"] for i in authed.data["results"]}["auth-page"], 200)
 
     def test_without_session_no_cookies_are_sent(self):
         self.run_tool("http_request", url=f"{self.base}/login", session="user_a")

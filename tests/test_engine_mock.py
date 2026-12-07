@@ -786,6 +786,55 @@ class ContextTests(unittest.TestCase):
         self.assertIn("Probe the target", first)
         self.assertIn("Step one", first)
 
+    def test_assets_prioritize_unprobed(self) -> None:
+        """v0.4.0 creates many endpoints per run; the limited ASSET slots must
+        go to assets with no anchored observation first, not to the first ten."""
+        for index in range(12):
+            self.store.upsert_asset(self.project.id, "endpoint",
+                                    f"http://t.test/ep-{index:02d}")
+        for index in range(3):
+            asset = self.store.upsert_asset(self.project.id, "endpoint",
+                                            f"http://t.test/probed-{index}")
+            self.store.add_finding(self.project.id, f"Observed probed-{index}", "body",
+                                    severity="info", asset_ids=[asset.id])
+        rendered = render_context(self.store, self.project.id, goal="Assess",
+                                  max_chars=12000)
+        self.assertIn("(* = no recorded observation yet", rendered)
+        line = next(l for l in rendered.splitlines() if l.startswith("- endpoint:"))
+        # The "(+N more)" suffix is appended to the last item without a comma.
+        body = line.rsplit(" (+", 1)[0]
+        items = [i.strip() for i in body.split(":", 1)[1].split(",")]
+        starred = [i for i in items if i.endswith("*")]
+        self.assertEqual(len(starred), 10)
+        # Every already-observed asset is behind the fold, not stealing a slot.
+        for index in range(3):
+            self.assertNotIn(f"probed-{index}", line)
+        self.assertIn("(+5 more)", line)
+
+        # Mixed case: unprobed come first, probed fill the remaining slots.
+        store2 = Store(":memory:")
+        self.addCleanup(store2.close)
+        project2 = Project.new("p2", "Assess", scope={"authorized": True})
+        store2.create_project(project2)
+        for index in range(8):
+            store2.upsert_asset(project2.id, "endpoint", f"http://t.test/new-{index}")
+        for index in range(7):
+            asset = store2.upsert_asset(project2.id, "endpoint",
+                                        f"http://t.test/seen-{index}")
+            store2.add_finding(project2.id, f"Observed seen-{index}", "body",
+                               severity="info", asset_ids=[asset.id])
+        rendered2 = render_context(store2, project2.id, goal="Assess", max_chars=12000)
+        line2 = next(l for l in rendered2.splitlines() if l.startswith("- endpoint:"))
+        body2 = line2.rsplit(" (+", 1)[0]
+        items2 = [i.strip() for i in body2.split(":", 1)[1].split(",")]
+        starred2 = [i for i in items2 if i.endswith("*")]
+        unstarred2 = [i for i in items2 if not i.endswith("*")]
+        self.assertEqual(len(starred2), 8)
+        self.assertEqual(len(unstarred2), 2)
+        # Unprobed assets come before probed ones inside the line.
+        self.assertLess(line2.rindex("*"), line2.index(unstarred2[0]))
+        self.assertIn("(+5 more)", line2)
+
     def test_render_hard_character_budget(self) -> None:
         self._seed(facts=120)
         text = render_context(self.store, self.project.id, goal="Assess the context renderer",

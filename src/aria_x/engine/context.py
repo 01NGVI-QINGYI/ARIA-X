@@ -126,21 +126,35 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
     if not assets:
         parts.append("(none)")
     else:
-        by_kind: dict[str, list[str]] = {}
+        # Coverage-aware ordering: assets WITHOUT any anchored node have never
+        # been observed by a fact/finding, so they get the limited slots first.
+        # v0.4.0's web_probe/import_scan can create dozens of endpoints per run;
+        # the old first-10 cut hid exactly the unprobed ones behind (+N more).
+        anchored = _safe_anchored_asset_ids(store, project_id)
+        by_kind: dict[str, list[tuple[str, bool]]] = {}
         for asset in assets:
-            by_kind.setdefault(asset.kind, []).append(asset.value)
+            by_kind.setdefault(asset.kind, []).append((asset.value, asset.id in anchored))
+        has_unprobed = any(not probed for entries in by_kind.values()
+                           for _, probed in entries)
+        if has_unprobed:
+            parts.append("(* = no recorded observation yet; prefer probing unprobed assets)")
+
+        def _kind_line(kind: str, entries: list[tuple[str, bool]]) -> str:
+            unprobed = [entry for entry in entries if not entry[1]]
+            probed = [entry for entry in entries if entry[1]]
+            shown = [f"{truncate(value, 80)}{'*' if not probed_flag else ''}"
+                     for value, probed_flag in (unprobed + probed)[:_MAX_ASSETS]]
+            hidden = len(entries) - len(shown)
+            suffix = f" (+{hidden} more)" if hidden > 0 else ""
+            return f"- {kind}: {', '.join(shown)}{suffix}"
+
         for kind in ASSET_KINDS:
-            values = by_kind.get(kind) or []
-            if not values:
-                continue
-            shown = [truncate(value, 80) for value in values[:_MAX_ASSETS]]
-            suffix = f" (+{len(values) - _MAX_ASSETS} more)" if len(values) > _MAX_ASSETS else ""
-            parts.append(f"- {kind}: {', '.join(shown)}{suffix}")
+            entries = by_kind.get(kind) or []
+            if entries:
+                parts.append(_kind_line(kind, entries))
         for kind in sorted(by_kind):
-            if kind in ASSET_KINDS:
-                continue
-            values = by_kind[kind]
-            parts.append(f"- {kind}: {', '.join(truncate(v, 80) for v in values[:_MAX_ASSETS])}")
+            if kind not in ASSET_KINDS:
+                parts.append(_kind_line(kind, by_kind[kind]))
     parts.append("")
 
     # -- open intents --------------------------------------------------------
@@ -258,6 +272,14 @@ def _safe_assets(store: Store, project_id: str, limit: int = 2000) -> list[Any]:
         return store.list_assets(project_id, limit=limit)
     except Exception:
         return []
+
+
+def _safe_anchored_asset_ids(store: Store, project_id: str) -> set[str]:
+    """Asset ids with at least one anchored node (observed by a fact/finding)."""
+    try:
+        return {str(row.get("asset_id")) for row in store.list_anchors(project_id)}
+    except Exception:
+        return set()
 
 
 def _safe_todos(store: Store, project_id: str) -> list[Todo]:

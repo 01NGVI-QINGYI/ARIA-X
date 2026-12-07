@@ -319,8 +319,8 @@ class StatefulHttpTestCase(unittest.TestCase):
         self.assertEqual(xss.meta.get("severity"), "high")
         self.assertEqual(xss.meta.get("confidence"), "low")
         self.assertEqual(xss.meta.get("source"), "import:nuclei")
-        # nuclei v3 field: extracted-results list is ingested.
-        self.assertIn("extracted-results", NUCLEI_JSONL)
+        # nuclei v3 field: the extracted-results list is joined into the finding body.
+        self.assertIn("<script>; x", xss.body)
         # Findings are anchored to the discovered host asset.
         endpoints = {a.value for a in self.store.list_assets(self.project.id, kind="endpoint")}
         self.assertIn("http://10.10.0.9/search", endpoints)
@@ -352,6 +352,21 @@ class StatefulHttpTestCase(unittest.TestCase):
         hosts = {a.value: a for a in self.store.list_assets(self.project.id, kind="host")}
         self.assertIn("app.internal.test", hosts)
         self.assertNotIn("AA:BB:CC:DD:EE:FF", hosts)
+
+    def test_normalize_soft404_blanks_the_full_baseline_path(self):
+        """Regression: an echoed-path 404 template must normalize equal for
+        ANY requested path — the marker is the full path segment, not just the
+        random hex token (which would leave 'aria-x-soft404-\\x00' behind)."""
+        from aria_x.tools.net import _normalize_soft404
+        baseline = "Cannot GET /aria-x-soft404-deadbeef"
+        entry = "Cannot GET /alpha"
+        norm_base = _normalize_soft404(baseline, "aria-x-soft404-deadbeef")
+        norm_entry = _normalize_soft404(entry, "/alpha")
+        self.assertEqual(norm_base, "Cannot GET \x00")
+        self.assertEqual(norm_entry, "Cannot GET \x00")
+        self.assertEqual(norm_base, norm_entry)
+        # A degenerate "/" marker must not blank every slash in the body.
+        self.assertEqual(_normalize_soft404("a/b/c", "/"), "a/b/c")
 
     def test_web_probe_out_of_scope_baseline_is_skipped_not_fatal(self):
         """Regression: under a URL-prefix scope the random baseline path is out

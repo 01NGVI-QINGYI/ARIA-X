@@ -536,11 +536,20 @@ def http_request(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
 
 def _normalize_soft404(excerpt: str, marker: str) -> str:
     """Blank the request-specific marker (random hex / echoed path) so a custom
-    404 template that echoes the requested path compares equal to the baseline."""
+    404 template that echoes the requested path compares equal to the baseline.
+
+    The marker is tried in both slashed and unslashed forms, longest first:
+    the baseline marker is a bare path segment while an entry marker may carry
+    a leading slash, and the echoed body may contain either form.
+    """
     text = str(excerpt or "")
-    for token in {str(marker or ""), str(marker or "").lstrip("/")}:
-        if token:
-            text = text.replace(token, "\x00")
+    base_marker = str(marker or "").strip()
+    if not base_marker:
+        return text
+    tokens = {base_marker, "/" + base_marker.lstrip("/"), base_marker.lstrip("/")}
+    # "/" would blank every slash in the body; skip degenerate markers.
+    for token in sorted((t for t in tokens if t and t != "/"), key=len, reverse=True):
+        text = text.replace(token, "\x00")
     return text
 
 
@@ -912,7 +921,11 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         bp = baseline_probe.data or {}
         base_excerpt = str(bp.get("body_excerpt") or "")
         base_hash = sha256_text(base_excerpt)[:12]
-        base_norm = sha256_text(_normalize_soft404(base_excerpt, baseline_token))[:12]
+        # Normalize against the FULL baseline path segment, not just the hex
+        # token: an echoed-path 404 body ("Cannot GET /aria-x-soft404-abc123")
+        # must normalize to the same string for any requested path.
+        base_norm = sha256_text(_normalize_soft404(
+            base_excerpt, f"aria-x-soft404-{baseline_token}"))[:12]
         baseline = {"status": bp.get("status"), "length": bp.get("body_length", 0)}
         for entry, entry_excerpt, entry_marker in soft404_bodies:
             if not entry.get("ok"):

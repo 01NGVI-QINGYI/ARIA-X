@@ -3,72 +3,69 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
-## [Unreleased]
+## [0.4.0] — 2026-12-07
 
 ### Added
 
-- **Stateful HTTP sessions (`http_request(session=...)`)**: a named, in-memory,
-  lock-guarded `CookieJar` per engagement unlocks authenticated, multi-step web/API
-  testing (login flows, two named sessions for authorization-differential checks).
-  Cookie VALUES are redacted in every output, evidence and trace — only the cookie
-  name and its flags (`HttpOnly`/`Secure`/`SameSite`/`Path`) stay visible, and
-  `WWW-Authenticate` keeps its scheme+realm (challenge parameters redacted), so the
-  model can reason about session mechanics without plaintext credentials ever
+- **Stateful HTTP sessions (`http_request(session=...)`)**: named, in-memory,
+  lock-guarded cookie jars unlock authenticated, multi-step web/API testing —
+  login flows, or two named sessions (`user_a` / `admin`) for authorization-
+  differential checks. Cookie VALUES are redacted in every output, evidence and
+  trace; only the cookie name and its flags (`HttpOnly`/`Secure`/`SameSite`/
+  `Path`) stay visible, and `WWW-Authenticate` keeps its scheme+realm, so the
+  model reasons about session mechanics without plaintext credentials ever
   entering its context or the on-disk logs. Sessions are cleared when the run ends.
-- **`follow_redirects` parameter on `http_request`**: `false` returns the raw first
-  3xx (status, headers, body) instead of silently following, enabling open-redirect
-  and login-hop differential testing.
-- **Out-of-scope redirect now stops gracefully and keeps the evidence**: a redirect
-  whose NEXT hop leaves the authorized scope used to collapse the whole call into a
-  bare `scope violation` failure, losing the status code, `Location` and the audit
-  trail. The hop is now recorded with `scope: "refused"`, audited, and the captured
-  30x observation (open-redirect evidence) is returned as a normal result with an
-  evidence file.
-- **`web_probe` soft-404 baseline + endpoint discovery**: each probe fetches one
-  random path as a soft-404 baseline (status/length) and flags responses matching
-  it (`soft404_suspect`), and parses `robots.txt` / `sitemap.xml` / HTML
-  href/src/action into same-origin `endpoint` assets (deduplicated, capped at 25
-  per call) so the planner sees discovered endpoints without a manual `add_asset`.
-- **`import_scan` tool**: parses `nmap -oX` (XML), `nuclei -jsonl` and `ffuf -of
-  json` into assets, findings (nuclei only, `confidence=low` with source metadata,
-  verify before promoting) and a summary fact. Heavy scanning stays in the sandbox
-  container; this tool performs NO network traffic and only ingests structured
-  output — external scanner results now flow into the blackboard instead of being
-  re-read from truncated terminal output.
+- **`follow_redirects` parameter on `http_request`**: `false` returns the raw
+  first 3xx (status, headers, body), enabling open-redirect and login-hop
+  differential testing.
+- **`import_scan` tool (tool catalog 27 → 28)**: parses `nmap -oX`, `nuclei
+  -jsonl` and `ffuf -of json` into assets, findings (nuclei only,
+  `confidence=low` with source metadata, verify before promoting) and a summary
+  fact. Heavy scanning stays in the sandbox container; this tool performs NO
+  network traffic — external scanner results now flow into the blackboard
+  instead of being re-read from truncated terminal output. Added to the worker
+  recon set; contracts and tool docs updated.
+- **`web_probe` soft-404 baseline + endpoint discovery**: each probe fetches
+  one random path as a soft-404 baseline and flags responses matching it by
+  body hash (`soft404_suspect`), and parses `robots.txt` / `sitemap.xml` / HTML
+  href/src/action into same-origin `endpoint` assets (deduplicated, capped at
+  25 per call, scope-authorized before persistence) so the planner sees
+  discovered endpoints without a manual `add_asset`.
 
 ### Changed
 
-- `http_request` response data now includes `set_cookies` (name/attributes only,
-  values redacted) and echoes `session` when one is used.
-- Tool catalog: 27 → 28 tools (`import_scan` added to worker recon set;
-  `TOOL_NAMES`, contracts and tool docs updated).
-- Soft-404 detection now compares a body hash and a marker-normalized hash
-  (echoed-path custom 404 templates compare equal to the baseline) instead of
-  the brittle status+length±4 heuristic; the baseline probe is skipped (not
-  fatal) when a URL-prefix scope excludes it, and discovered candidates are
-  scope-authorized before they are persisted as assets.
+- **Out-of-scope redirects now stop gracefully and keep the evidence**: a
+  redirect whose next hop leaves the authorized scope used to collapse the
+  whole call into a bare `scope violation` failure, losing the status code,
+  `Location` and the audit trail. The hop is now recorded with
+  `scope: "refused"`, audited, and the captured 30x observation
+  (open-redirect evidence) is returned as a normal result with an evidence
+  file. Cross-origin hops never carry cookies or `Authorization`.
+- `http_request` response data now includes `set_cookies` (name/attributes
+  only, values redacted) and echoes the `session` name when one is used.
 
 ### Fixed
 
-- `SHA256SUMS.txt` now covers the two files added with the feature commit
-  (`src/aria_x/tools/importers.py`, `tests/test_stateful_http.py`); the
-  manifest is regenerated after staging so new files can never be missed
-  (was 128 entries, now 130).
-- `import_scan` (nuclei): a host-less record no longer anchors its finding to
-  the previous record's asset — the asset is resolved per record, falling back
-  to the `matched-at` origin, and records without either stay unanchored. The
-  real nuclei v3 field `extracted-results` (list) is now read alongside the
-  legacy `extract`.
-- `import_scan` (nmap): the ipv4/ipv6 address is preferred over MAC address
-  elements; the per-import asset cap is now global (200 per call) instead of
-  per host; scan files are read with a streamed hard cap instead of being
-  fully loaded and sliced; inline `text=` is size-checked as well; nuclei and
-  ffuf ingested bodies/URLs pass through `redact()`.
+- **`import_scan` ingestion hardening** (nuclei): a host-less record no longer
+  anchors its finding to the previous record's asset — assets are resolved per
+  record, falling back to the `matched-at` origin, and records without either
+  stay unanchored; the real nuclei v3 field `extracted-results` (list) is read
+  alongside the legacy `extract`. (nmap): ipv4/ipv6 addresses are preferred
+  over MAC elements; the asset cap is global per import; scan files are read
+  with a streamed hard cap; inline `text=` is size-checked; ingested bodies and
+  URLs pass through `redact()`.
+- **Soft-404 normalization**: echoed-path custom 404 templates compare equal
+  to the baseline (markers normalized in both slashed and unslashed forms,
+  longest first; a degenerate `/` marker is skipped), replacing the brittle
+  status+length±4 heuristic. The baseline probe is skipped — not fatal — when
+  a URL-prefix scope excludes it.
 - `_LockedCookieJar.extract_cookies` now uses the stdlib parameter order
-  `(response, request)`; the previous reversed order worked only because
-  callers pass positionally.
-- The graceful out-of-scope redirect result now carries its evidence file via
-  `artifacts` like the normal response path.
+  `(response, request)`; the graceful out-of-scope redirect result now carries
+  its evidence file via `artifacts` like the normal response path.
+- `SHA256SUMS.txt` is regenerated after staging so files added in the same
+  release can never be missed again (was 128 entries, now 130).
+
+- Test count: 374 (was 354).
 
 ## [0.3.0] — 2026-11-25
 

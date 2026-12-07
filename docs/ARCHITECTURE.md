@@ -19,7 +19,7 @@
 │        ├─ Budget (engine/budget.py)                               │
 │        ├─ agents: planner / bootstrap / workers / specialists /   │
 │        │          reporter (agents/)                              │
-│        ├─ ToolRegistry + 27 tools (tools/)                        │
+│        ├─ ToolRegistry + 28 tools (tools/)                        │
 │        ├─ ModelRouter + providers (llm/)                          │
 │        └─ report renderer (report/)                               │
 ├──────────────────────────────────────────────────────────────────┤

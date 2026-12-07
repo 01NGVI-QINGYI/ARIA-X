@@ -3,6 +3,50 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [Unreleased]
+
+### Added
+
+- **Stateful HTTP sessions (`http_request(session=...)`)**: a named, in-memory,
+  lock-guarded `CookieJar` per engagement unlocks authenticated, multi-step web/API
+  testing (login flows, two named sessions for authorization-differential checks).
+  Cookie VALUES are redacted in every output, evidence and trace — only the cookie
+  name and its flags (`HttpOnly`/`Secure`/`SameSite`/`Path`) stay visible, and
+  `WWW-Authenticate` keeps its scheme+realm (challenge parameters redacted), so the
+  model can reason about session mechanics without plaintext credentials ever
+  entering its context or the on-disk logs. Sessions are cleared when the run ends.
+- **`follow_redirects` parameter on `http_request`**: `false` returns the raw first
+  3xx (status, headers, body) instead of silently following, enabling open-redirect
+  and login-hop differential testing.
+- **Out-of-scope redirect now stops gracefully and keeps the evidence**: a redirect
+  whose NEXT hop leaves the authorized scope used to collapse the whole call into a
+  bare `scope violation` failure, losing the status code, `Location` and the audit
+  trail. The hop is now recorded with `scope: "refused"`, audited, and the captured
+  30x observation (open-redirect evidence) is returned as a normal result with an
+  evidence file.
+- **`web_probe` soft-404 baseline + endpoint discovery**: each probe fetches one
+  random path as a soft-404 baseline (status/length) and flags responses matching
+  it (`soft404_suspect`), and parses `robots.txt` / `sitemap.xml` / HTML
+  href/src/action into same-origin `endpoint` assets (deduplicated, capped at 25
+  per call) so the planner sees discovered endpoints without a manual `add_asset`.
+- **`import_scan` tool**: parses `nmap -oX` (XML), `nuclei -jsonl` and `ffuf -of
+  json` into assets, findings (nuclei only, `confidence=low` with source metadata,
+  verify before promoting) and a summary fact. Heavy scanning stays in the sandbox
+  container; this tool performs NO network traffic and only ingests structured
+  output — external scanner results now flow into the blackboard instead of being
+  re-read from truncated terminal output.
+
+### Changed
+
+- `http_request` response data now includes `set_cookies` (name/attributes only,
+  values redacted) and echoes `session` when one is used.
+- Tool catalog: 27 → 28 tools (`import_scan` added to worker recon set;
+  `TOOL_NAMES`, contracts and tool docs updated).
+
+### Fixed
+
+- (none yet)
+
 ## [0.3.0] — 2026-11-25
 
 ### Added

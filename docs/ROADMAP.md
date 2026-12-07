@@ -3,7 +3,7 @@
 本文件区分三件事：**已经能用的**、**下一步要做的**、**明确不做的**。
 未实现的内容不会出现在 README 的"特性"里。
 
-## v0.1（当前）—— 已实现
+## 已实现（截至 v0.4.1）
 
 ### 引擎与状态
 
@@ -61,24 +61,43 @@
 - [x] AGPL-3.0 LICENSE、NOTICE、THIRD_PARTY、FUSION 映射。
 - [x] 中文 README + English README；架构/工具/安全/部署文档。
 
-## v0.2 —— 下一步（按优先级）
+### v0.2.0 – v0.4.1 新增
+
+- [x] 三语 Web 控制台与报告（en / zh-CN / ja），语言切换持久化。
+- [x] SSE 迁移到 Header 认证（`Authorization: Bearer` / `X-ARIA-X-Token`）+ `Last-Event-ID` 续传。
+- [x] 配置导出脱敏：`save()` 只写不可加载的公开快照；`save_private()` 才是可重载本地配置（0o600）。
+- [x] PTY 会话加固：base env、cwd jail、mock 后端禁用交互会话。
+- [x] scope 覆盖非 HTTP 目标：`ssh user@host`、UNC、`--host` 等命令形态的主机提取与授权。
+- [x] DNS 钉扎：连接使用本次授权判定的地址，未解析主机拒绝连接（按请求绑定，交错授权已修）。
+- [x] `docker rm -f $(docker ps -aq)` 等批量删除与 prune 家族被破坏性策略拦截。
+- [x] 报告攻击路径图（Mermaid + 内联 SVG，按严重度着色，三语本地化）。
+- [x] 断点续跑：`aria-x run --resume`（保留 run id，预算/用量/未完成 intent 续计）。
+- [x] OpenAI/Anthropic 无工具调用的流式输出（截断/非 SSE 按可重试错误处理）。
+- [x] 状态化 HTTP 会话：`http_request(session=...)` 命名 CookieJar（值全程脱敏）、
+      `follow_redirects` 首跳控制、越界重定向优雅截停取证（0.4.0）。
+- [x] `import_scan`：nmap/nuclei/ffuf 结构化回流（工具 #28，零网络流量）（0.4.0）。
+- [x] `web_probe` 软 404 基线（正文哈希 + 标记归一化）与同源端点候选入库；
+      可选 `session` 探测认证后端点（0.4.0/0.4.1）。
+- [x] 黑板上下文覆盖率感知：未探测资产优先占用展示位（0.4.1）。
+- [x] 重定向凭证剥离按 (scheme, netloc) 比较（https→http 降级不带出凭证）；
+      中间 3xx 跳的 Set-Cookie 汇总入结果（0.4.1）。
+- [x] CI（GitHub Actions，Python 3.11/3.12 双矩阵）。
+
+## v0.5 —— 下一步（按优先级）
 
 ### 安全与正确性
 
 - [ ] **审批策略细化**：按工具/参数/目标配置审批规则（当前是按风险等级的统一策略），
       以及审批超时与自动拒绝。
-- [ ] **运行恢复**：进程崩溃后从 Run/Task/Trace 恢复未完成的 intent，而不是只能新开 run。
 - [ ] **prompt injection 标记**：把目标响应标记为不可信数据，增加简单的注入特征提示与
       高风险动作二次确认。
-- [ ] **scope 的 DNS 固定**：解析一次后固定 IP，降低 DNS rebinding 风险；当前每次工具调用
-      都可能重新解析。
 - [ ] **per-run 网络策略文档化**：Docker 网络与 scope 的组合矩阵、隔离 lab 参考拓扑。
 
 ### 能力
 
-- [ ] **更多工具**：目录/参数发现（有界）、OpenAPI/GraphQL 探测、JWT 解析、截图证据
+- [ ] **更多工具**：OpenAPI/GraphQL 探测、JWT 解析、截图证据
       （需要可选的 headless 浏览器，保持标准库默认路径不受影响）。
-- [ ] **攻击路径图**：报告中的 fact → intent → finding 可视化（当前是文字叙述）。
+      （有界目录/端点发现已由 v0.4.x 的 `web_probe` 升级与 `import_scan` 覆盖。）
 - [ ] **多目标项目**：一个项目内按资产分组并行，当前并发是全局 intent 级。
 - [ ] **报告 PDF**：在零依赖前提下不引入重库；优先提供"用浏览器打印"的说明。
 - [ ] **更细的预算**：按角色/工具类别配额，当前是全局维度。
@@ -86,16 +105,26 @@
 ### 体验
 
 - [ ] Web 控制台截图、GIF、演示视频；
-- [ ] 中文/英文 UI 切换（当前报告语言由 `engine.language` 控制）；
 - [ ] `aria-x import`：从 JSON 导出恢复只读项目视图；
 - [ ] 更友好的 `doctor` 输出（依赖图、端口占用、模型延迟）。
 
 ### 工程
 
-- [ ] CI（GitHub Actions）：`unittest` + `verify.sh` + 文档链接检查；
 - [ ] 覆盖率门槛与核心路径的 property-based 测试（仍用标准库）；
 - [ ] 发布流程：版本号、CHANGELOG、容器镜像签名/SBOM；
 - [ ] 性能：大图（>10k 节点）下的 `graph_overview` 分页与索引调优。
+
+### v0.5 能力主线（继承自 v0.4.0 规划）
+
+- [ ] **Loot 管道**：证据内容敏感命中（密钥/URL/凭据形态）自动转 fact + 候选意图；
+      扩展 scope 一律走既有审批门。
+- [ ] **内网/AD 套件**：Kali 容器内 smbclient / ldapsearch / netexec / impacket 的
+      JSON wrapper 与结构化回流（scope 检查沿用现有钩子）。
+- [ ] **覆盖度队列完整版**：资产×探针矩阵驱动 planner 补盲防重复（0.4.1 已做展示优先级）。
+- [ ] **黑板分级压缩**：长程任务的 token 经济。
+- [ ] **攻击链组合器**：finding → 链式叙事，链上扩界点强制审批。
+- [ ] **凭据攻击（opt-in）**：独立模块、显式开启、强制 `approval="ask"`、带锁定检测；
+      不进入默认主链路。
 
 ## 明确不做
 

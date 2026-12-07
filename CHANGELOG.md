@@ -3,6 +3,39 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.4.1] — 2026-12-07
+
+### Added
+
+- **`web_probe(session=...)`**: the probe can now carry a named authenticated
+  session (the same in-memory cookie jar as `http_request`), including the
+  soft-404 baseline request, so protected endpoints and post-login links are
+  discoverable without leaving the stateless default behind.
+
+### Changed
+
+- **Coverage-aware blackboard context**: assets with no anchored observation
+  (no fact/finding ever recorded against them) now take the limited `## ASSETS`
+  slots first, marked `*` with a legend; already-probed assets sort behind them
+  and into the `(+N more)` fold. v0.4.0's `web_probe`/`import_scan` can create
+  dozens of endpoints per run — the old first-ten cut hid exactly the unprobed
+  ones from the planner.
+
+### Fixed
+
+- **Cross-origin credential stripping compares `(scheme, netloc)`**: an
+  `https -> http` downgrade on the same host is an origin change and no longer
+  forwards `Authorization`/`Cookie` in cleartext.
+- **`Set-Cookie` from intermediate redirect hops is collected**: real login
+  flows are `POST -> 302 (Set-Cookie) -> 200`; cookies set on the 3xx hop are
+  now merged into `set_cookies` (values redacted, last occurrence per name
+  wins) instead of being lost when the final response carries none.
+- `docs/ROADMAP.md` recalibrated to the v0.4.1 state: shipped items (resume,
+  DNS pinning, attack-path graph, CI, console i18n, …) moved out of the
+  backlog, v0.5 planning (loot pipeline, AD wrappers, coverage queue,
+  opt-in credential module) made explicit.
+- Test count: 378 (was 374).
+
 ## [0.4.0] — 2026-12-07
 
 ### Added

@@ -42,10 +42,33 @@ change, but persisted schema changes will include a migration note.
   values redacted) and echoes `session` when one is used.
 - Tool catalog: 27 → 28 tools (`import_scan` added to worker recon set;
   `TOOL_NAMES`, contracts and tool docs updated).
+- Soft-404 detection now compares a body hash and a marker-normalized hash
+  (echoed-path custom 404 templates compare equal to the baseline) instead of
+  the brittle status+length±4 heuristic; the baseline probe is skipped (not
+  fatal) when a URL-prefix scope excludes it, and discovered candidates are
+  scope-authorized before they are persisted as assets.
 
 ### Fixed
 
-- (none yet)
+- `SHA256SUMS.txt` now covers the two files added with the feature commit
+  (`src/aria_x/tools/importers.py`, `tests/test_stateful_http.py`); the
+  manifest is regenerated after staging so new files can never be missed
+  (was 128 entries, now 130).
+- `import_scan` (nuclei): a host-less record no longer anchors its finding to
+  the previous record's asset — the asset is resolved per record, falling back
+  to the `matched-at` origin, and records without either stay unanchored. The
+  real nuclei v3 field `extracted-results` (list) is now read alongside the
+  legacy `extract`.
+- `import_scan` (nmap): the ipv4/ipv6 address is preferred over MAC address
+  elements; the per-import asset cap is now global (200 per call) instead of
+  per host; scan files are read with a streamed hard cap instead of being
+  fully loaded and sliced; inline `text=` is size-checked as well; nuclei and
+  ffuf ingested bodies/URLs pass through `redact()`.
+- `_LockedCookieJar.extract_cookies` now uses the stdlib parameter order
+  `(response, request)`; the previous reversed order worked only because
+  callers pass positionally.
+- The graceful out-of-scope redirect result now carries its evidence file via
+  `artifacts` like the normal response path.
 
 ## [0.3.0] — 2026-11-25
 

@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img"
      aria-labelledby="atitle adesc" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
   <title id="atitle">ARIA-X architecture</title>
-  <desc id="adesc">Web console and HTTP API above the engagement engine, which connects the 15-table SQLite dual-graph store, planner and worker agents, model router, 27-tool layer, sandbox, and reports. Left side shows concept lineage from Cairn, ARTEX, and PentAGI.</desc>
+  <desc id="adesc">Web console and HTTP API above the engagement engine, which connects the 15-table SQLite dual-graph store, planner and worker agents, model router, 28-tool layer, sandbox, and reports. Left side shows concept lineage from Cairn, ARTEX, and PentAGI.</desc>
   <defs>
     <linearGradient id="heen" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#0b1220"/>
@@ -90,7 +90,7 @@
 
   <!-- tools -->
   <rect class="tool" x="766" y="524" width="390" height="122" rx="14"/>
-  <text x="786" y="554" class="t">Tools — tools/ (27 built-in)</text>
+  <text x="786" y="554" class="t">Tools — tools/ (28 built-in)</text>
   <g class="s">
     <text x="786" y="580">Scope allowlist + per-decision DNS pin</text>
     <text x="786" y="604">sandbox (local / docker / mock) + PTY</text>

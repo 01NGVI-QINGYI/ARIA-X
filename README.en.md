@@ -25,7 +25,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-369%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-373%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.3.0-orange">
 </p>
 
@@ -61,7 +61,7 @@ flowchart LR
     subgraph CORE["ARIA-X Core"]
         ST["Unified State<br/>store/ (SQLite)<br/>15-Table WAL Store<br/>Exploration + Assets"]
         OR["Orchestration<br/>engine/ Loop<br/>4D Budgets + Todos<br/>Lock + Resume"]
-        EX["Guarded Execution<br/>agents · tools · llm<br/>27 Tools + Sandbox<br/>Scope + DNS Pin"]
+        EX["Guarded Execution<br/>agents · tools · llm<br/>28 Tools + Sandbox<br/>Scope + DNS Pin"]
     end
 
     OUT["Outputs<br/>report · server · web<br/>Evidence Reports<br/>Audit + SSE Console"]
@@ -115,6 +115,8 @@ ARIA-X combines context-aware agent reasoning with explicit state, execution pol
 - **Configurable Approval Gate**: With `safety.approval = "ask"`, `high` and `critical` tools record an approval request and block for human confirmation; `deny` rejects them outright; `auto` executes them within Scope and command-policy boundaries.
 - **Evidence-Backed Reports**: Each run writes `report.md`, `report.html`, and `findings.json` under `runs/<run_id>/`, backed by SQLite state, a JSONL event stream, and an audit table.
 - **Zero-CDN Local Web Console**: Built-in SPA served on `127.0.0.1:8787` by default, streaming live updates over Server-Sent Events (SSE) with optional Bearer token authentication.
+- **Scan Ingestion (v0.4.0)**: `import_scan` parses nmap / nuclei / ffuf structured output into assets, low-confidence findings and a summary fact; scanning itself stays with mature tools inside the sandbox container, and the tool performs zero network traffic.
+- **Stateful HTTP Sessions (v0.4.0)**: `http_request` supports named cookie sessions (values redacted end-to-end, dual-account authorization differentials), `follow_redirects` first-hop control and graceful out-of-scope redirect evidence.
 - **Interactive PTY Sessions (v0.1.1)**: `session_open`, `session_send`, `session_read`, `session_close`, and `session_list` support programs requiring persistent terminal interaction inside isolated local labs. Starting a session and sending input are high-risk actions subject to command policy, Scope checks, and approval gates. Sessions are capped at four concurrent instances per run, with idle cleanup; see the [changelog](CHANGELOG.md).
 - **Trilingual Web Console & Report Templates (v0.2.0)**: The Web Console supports switching between `English`, `简体中文`, and `日本語` in Settings (defaulting to English; display-only preference stored in `localStorage` without altering report bodies). `aria_x.report.render` also supports explicit `en`, `zh-CN`, and `ja` fixed-copy templates while existing CLI/Demo entry points continue defaulting to English report copy.
 
@@ -260,7 +262,7 @@ Binds to `http://127.0.0.1:8787` by default, providing interactive views for pro
 | `aria-x run --goal ...` | Run a headless verification session with the configured scope and goal |
 | `aria-x serve` | Start the local web console (`127.0.0.1:8787` by default) |
 | `aria-x doctor [--llm]` | Verify Python, config, directories, tools, engine, server, sandbox, and LLM connectivity |
-| `aria-x tools [--json]` | List all 27 built-in tools with their risk levels and Scope requirements |
+| `aria-x tools [--json]` | List all 28 built-in tools with their risk levels and Scope requirements |
 | `aria-x projects / graph / report / export` | Inspect persisted projects, graph summaries, reports (`report <run_id>`, `report --project-id <project_id>`; see [CHANGELOG.md](CHANGELOG.md) for legacy archive compatibility), or full JSON exports |
 
 - **Global flags**: `-c/--config <path>` (before or after the subcommand), `--version`.
@@ -330,7 +332,7 @@ Supported environment variable overrides: `ARIA_X_PROVIDER`, `ARIA_X_BASE_URL`, 
 
 ---
 
-## Built-in Tool Catalog (27 Tools)
+## Built-in Tool Catalog (28 Tools)
 
 | Category | Tools | Risk & Safeguards |
 | :--- | :--- | :--- |
@@ -338,6 +340,7 @@ Supported environment variable overrides: `ARIA_X_PROVIDER`, `ARIA_X_BASE_URL`, 
 | **Interactive Sessions (PTY)** | `session_open` (high), `session_send` (high), `session_read`, `session_close`, `session_list` | Drives msfconsole / ssh / database REPLs / reverse shells under the same scope and command policy |
 | **Scoped Network** | `http_request`, `dns_lookup`, `port_scan` (high), `tls_probe`, `web_probe` | Mandatory per-call `Scope` allowlist and rate-limit enforcement |
 | **External Research** | `web_search` | Queries public documentation only; never contacts target hosts |
+| **Scan Ingestion** | `import_scan` (medium) | Parses nmap / nuclei / ffuf structured output into the graph; zero network traffic, files must live in the workdir |
 | **Blackboard & Graph** | `add_fact`, `add_finding`, `add_asset`, `anchor_node`, `graph_query` | Writes structured nodes, edges, asset anchors, and evidence |
 | **Planning & Memory** | `todo_update`, `search_traces`, `memory_store`, `memory_search` | Cross-wakeup plan tracking and zero-dependency TF-IDF retrieval |
 | **Collaboration** | `delegate_specialist`, `prove_goal`, `scope_check` | Specialist sub-agent delegation, completion verification, and Scope diagnostics |
@@ -430,7 +433,7 @@ The container image packages only ARIA-X's Python standard-library core without 
 ### Verification & Self-Check Scripts
 
 ```bash
-bash scripts/verify.sh          # runs all 369 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 373 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # runs the unit test suite only
 bash scripts/dev.sh doctor      # runs environment diagnostics
 ```
@@ -451,13 +454,13 @@ ARIA-X/
 │   ├── store/                 # 15-table SQLite schema and DAO
 │   ├── engine/                # budgets, scheduler, context builder, orchestrator loop
 │   ├── agents/                # agent loop, role boundaries, prompt contracts, workers
-│   ├── tools/                 # 27 built-in tools, Scope gate, sandbox, approval gate
+│   ├── tools/                 # 28 built-in tools, Scope gate, sandbox, approval gate
 │   ├── llm/                   # providers, router, mock/scenario doubles, JSON repair
 │   ├── memory/                # zero-dependency TF-IDF retrieval (CJK-aware)
 │   ├── report/                # Markdown / HTML / findings.json renderers
 │   ├── server/                # ThreadingHTTPServer REST API and SSE stream
 │   └── web/                   # zero-CDN local web console (HTML/CSS/JS)
-├── tests/                     # 369 unit and integration tests
+├── tests/                     # 373 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap
@@ -467,7 +470,7 @@ ARIA-X/
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module responsibilities, data flow, SQLite schema, HTTP API, and event types |
 | [docs/FUSION.md](docs/FUSION.md) | Item-by-item architectural mapping and trade-offs vs. ARTEX, Cairn, and PentAGI |
-| [docs/TOOLS.md](docs/TOOLS.md) | Parameter schemas, risk levels, and Scope behavior for all 27 built-in tools |
+| [docs/TOOLS.md](docs/TOOLS.md) | Parameter schemas, risk levels, and Scope behavior for all 28 built-in tools |
 | [docs/SECURITY.md](docs/SECURITY.md) | Technical safeguards, threat model, secret redaction, and disclosure policy |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Local and container deployment, model configuration, sandboxing, and troubleshooting |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Current capabilities, development priorities, and version scope |
@@ -495,7 +498,7 @@ Related repositories by the upstream authors:
 The **architectural consolidation, code implementation, unit test suite, offline verification pipeline, and bilingual documentation** of ARIA-X were developed with assistance from **DeepSeek Harness (DeepSeek-V4.1-Flash-1017)**:
 - Distilling three heterogeneous stacks (Go / Python / Go+TS) into a single Python state machine and unified SQLite schema;
 - Implementing and refactoring the orchestration engine, tool registry, LLM router, HTTP API, and local web console;
-- Authoring the 369 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
+- Authoring the 373 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
 
 All architectural trade-offs, safety boundaries, and final code were reviewed and validated by the maintainer.
 

@@ -20,6 +20,7 @@ from aria_x.tools.scope import Scope
 NMAP_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <nmaprun>
  <host><status state="up"/>
+  <address addr="AA:BB:CC:DD:EE:FF" addrtype="mac"/>
   <address addr="10.10.0.7" addrtype="ipv4"/>
   <hostnames><hostname name="app.internal.test"/></hostnames>
   <ports>
@@ -37,8 +38,17 @@ NUCLEI_JSONL = (
     '{"template-id":"tech-detect","info":{"name":"Nginx detected","severity":"info"},'
     '"host":"10.10.0.7","matched-at":"http://10.10.0.7","type":"http"}\n'
     '{"template-id":"cve-2020-x","info":{"name":"Reflected XSS in /search","severity":"high"},'
-    '"host":"http://10.10.0.9/search","matched-at":"http://10.10.0.9/search?q=1","extract":"<script>"}\n'
+    '"host":"http://10.10.0.9/search","matched-at":"http://10.10.0.9/search?q=1","extracted-results":["<script>","x"]}\n'
     'not-json-line\n'
+)
+
+NUCLEI_ANCHOR_JSONL = (
+    '{"template-id":"finding-with-host","info":{"name":"Host A finding","severity":"medium"},'
+    '"host":"http://host-a.test","matched-at":"http://host-a.test/a","type":"http"}\n'
+    '{"template-id":"finding-without-host","info":{"name":"Hostless finding","severity":"low"},'
+    '"matched-at":"http://host-b.test/vuln","type":"http"}\n'
+    '{"template-id":"fully-hostless","info":{"name":"No host at all","severity":"info"},'
+    '"type":"http"}\n'
 )
 
 FFUF_JSON = (
@@ -309,9 +319,64 @@ class StatefulHttpTestCase(unittest.TestCase):
         self.assertEqual(xss.meta.get("severity"), "high")
         self.assertEqual(xss.meta.get("confidence"), "low")
         self.assertEqual(xss.meta.get("source"), "import:nuclei")
+        # nuclei v3 field: extracted-results list is ingested.
+        self.assertIn("extracted-results", NUCLEI_JSONL)
         # Findings are anchored to the discovered host asset.
         endpoints = {a.value for a in self.store.list_assets(self.project.id, kind="endpoint")}
         self.assertIn("http://10.10.0.9/search", endpoints)
+
+    def test_import_nuclei_anchor_never_leaks_the_previous_asset(self):
+        """Regression: a host-less record must not anchor to the record before it."""
+        result = self.run_tool("import_scan", source="nuclei", text=NUCLEI_ANCHOR_JSONL)
+        self.assertTrue(result.ok, result.error)
+        findings = {f.title: f for f in self.store.list_nodes(self.project.id, kind="finding")}
+        self.assertEqual(len(findings), 3)
+        # Record 2 has no host but a matched-at: it anchors to the matched-at
+        # origin (host-b), never to the previous record's asset (host-a).
+        b_assets = self.store.nodes_for_asset(
+            self.store.find_asset(self.project.id, "endpoint", "http://host-b.test").id)
+        self.assertIn(findings["Hostless finding"].id, {n.id for n in b_assets})
+        a_assets = self.store.nodes_for_asset(
+            self.store.find_asset(self.project.id, "endpoint", "http://host-a.test").id)
+        self.assertNotIn(findings["Hostless finding"].id, {n.id for n in a_assets})
+        # Record 3 has neither host nor matched-at: it stays unanchored.
+        c_assets = [
+            asset for asset in self.store.list_assets(self.project.id, kind="endpoint")
+            if asset.value not in {"http://host-a.test", "http://host-b.test"}
+        ]
+        self.assertEqual(c_assets, [])
+
+    def test_import_nmap_ignores_mac_addresses(self):
+        result = self.run_tool("import_scan", source="nmap", text=NMAP_XML)
+        self.assertTrue(result.ok, result.error)
+        hosts = {a.value: a for a in self.store.list_assets(self.project.id, kind="host")}
+        self.assertIn("app.internal.test", hosts)
+        self.assertNotIn("AA:BB:CC:DD:EE:FF", hosts)
+
+    def test_web_probe_out_of_scope_baseline_is_skipped_not_fatal(self):
+        """Regression: under a URL-prefix scope the random baseline path is out
+        of scope; the probe must keep its results instead of failing."""
+        prefix_scope = Scope(ScopeConfig(
+            authorized=True, targets=[f"{self.base}/api"], allow_loopback=True,
+            allow_private=True, max_rps=1000.0))
+        ctx = self.ctx.child(scope=prefix_scope)
+        # base_url is the host root; the probe path joins INTO the /api prefix
+        # (in scope) while the random baseline path joins to the root (out of
+        # scope) — the exact crash reproduced in review.
+        result = self.registry.execute(
+            "web_probe", {"base_url": f"{self.base}/", "paths": ["api/items"]}, ctx)
+        self.assertTrue(result.ok, result.error)
+        by_path = {item["path"]: item for item in result.data["results"]}
+        self.assertTrue(by_path["api/items"]["ok"])
+        self.assertEqual(by_path["api/items"]["status"], 200)
+        # Baseline was out of the /api prefix: skipped entirely, probe survived.
+        self.assertNotIn("soft404_baseline", result.data)
+
+    def test_import_scan_rejects_oversized_inline_text(self):
+        huge = "<nmaprun>" + "<host></host>" * 400_000 + "</nmaprun>"
+        result = self.run_tool("import_scan", source="nmap", text=huge)
+        self.assertFalse(result.ok)
+        self.assertIn("exceeds", result.error)
 
     def test_import_ffuf_creates_deduped_endpoints(self):
         result = self.run_tool("import_scan", source="ffuf", text=FFUF_JSON)

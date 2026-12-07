@@ -15,12 +15,13 @@ to verify next instead of re-reading raw tool output by eye.
 from __future__ import annotations
 
 import json
+import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Mapping
 
 from ..models import Node
-from ..util import json_dumps, truncate
+from ..util import json_dumps, redact, truncate
 from .base import ToolContext, ToolRegistry, ToolResult, ToolSpec
 from .terminal import audit, resolve_in_workdir
 
@@ -39,8 +40,14 @@ def parse_nmap_xml(text: str) -> dict[str, Any]:
     root = ET.fromstring(text)
     hosts: list[dict[str, Any]] = []
     for host in root.iter("host"):
-        address = host.find("address")
-        ip = str(address.get("addr", "")) if address is not None else ""
+        # Prefer the ipv4/ipv6 address; a host can also carry a MAC address
+        # element, which must never be ingested as the host identifier.
+        ip = ""
+        for address in host.findall("address"):
+            if str(address.get("addrtype", "")).lower() in {"ipv4", "ipv6"}:
+                ip = str(address.get("addr", "")) or ip
+                if ip:
+                    break
         if not ip:
             continue
         hostname = ""
@@ -84,13 +91,18 @@ def parse_nuclei_jsonl(text: str) -> dict[str, Any]:
         severity = str(info.get("severity", "info") or "info").lower()
         if severity not in _SEVERITIES:
             severity = "info"
+        extracted = item.get("extracted-results")
+        if isinstance(extracted, list):
+            extract_text = "; ".join(str(part) for part in extracted[:8])
+        else:
+            extract_text = str(item.get("extract") or "")
         findings.append({
             "template_id": str(item.get("template-id") or item.get("templateID") or ""),
             "name": str(info.get("name", "") or item.get("template-id", "")),
             "severity": severity,
             "host": str(item.get("host", "") or ""),
             "matched_at": str(item.get("matched-at", "") or item.get("matched_at", "") or ""),
-            "extract": str(item.get("extract") or ""),
+            "extract": extract_text,
             "type": str(item.get("type", "") or ""),
         })
     return {"kind": "nuclei", "findings": findings}
@@ -133,6 +145,8 @@ def _ingest_nmap(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
     assets: list[str] = []
     created = 0
     for host in parsed.get("hosts", []):
+        if created >= MAX_ASSETS_PER_IMPORT:
+            break
         ip = str(host.get("ip", "")).strip()
         if not ip:
             continue
@@ -143,7 +157,9 @@ def _ingest_nmap(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
                                    meta={"ip": ip, "source": "import:nmap"})
             created += 1
         assets.append(value)
-        for port in host.get("ports", [])[:MAX_ASSETS_PER_IMPORT]:
+        for port in host.get("ports", []):
+            if created >= MAX_ASSETS_PER_IMPORT:
+                break
             endpoint = f"{ip}:{int(port.get('port', 0))}"
             if ctx.store.find_asset(ctx.project.id, "endpoint", endpoint) is None:
                 ctx.store.upsert_asset(ctx.project.id, "endpoint", endpoint,
@@ -158,10 +174,19 @@ def _ingest_nmap(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
 def _ingest_nuclei(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
     findings_created = 0
     assets_created = 0
-    asset_ids: list[str] = []
     skipped = 0
     for record in parsed.get("findings", []):
+        # Resolve the asset for THIS record only: the previous record's asset
+        # must never leak into the next finding (a host-less record falls back
+        # to the matched-at origin, or stays unanchored).
+        current_asset_id: str | None = None
         host = str(record.get("host", "")).strip()
+        if not host:
+            matched = str(record.get("matched_at", "")).strip()
+            if matched:
+                parts = urllib.parse.urlsplit(matched)
+                if parts.scheme and parts.netloc:
+                    host = f"{parts.scheme}://{parts.netloc}"
         if host:
             if ctx.store.find_asset(ctx.project.id, "endpoint", host) is None:
                 ctx.store.upsert_asset(ctx.project.id, "endpoint", host,
@@ -169,7 +194,7 @@ def _ingest_nuclei(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any
                 assets_created += 1
             asset = ctx.store.find_asset(ctx.project.id, "endpoint", host)
             if asset is not None:
-                asset_ids.append(asset.id)
+                current_asset_id = asset.id
         if findings_created >= MAX_FINDINGS_PER_IMPORT:
             skipped += 1
             continue
@@ -180,10 +205,10 @@ def _ingest_nuclei(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any
                 f"Extract: {record.get('extract', '') or 'n/a'}. "
                 f"Source: nuclei import; verify before reporting severity.")
         ctx.store.add_finding(
-            ctx.project.id, truncate(name, 300), body,
+            ctx.project.id, truncate(name, 300), redact(body),
             severity=str(record.get("severity", "info")),
             confidence="low",  # scanner-verified, not yet verified by this engagement
-            asset_ids=[asset_ids[-1]] if asset_ids else (),
+            asset_ids=[current_asset_id] if current_asset_id else (),
             meta={"source": "import:nuclei", "template_id": template_id,
                   "type": record.get("type", "")})
         findings_created += 1
@@ -195,11 +220,11 @@ def _ingest_ffuf(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
     created = 0
     seen: set[str] = set()
     for record in parsed.get("results", []):
-        url = str(record.get("url", "")).strip()
+        url = redact(str(record.get("url", "")).strip())
         if not url or url in seen:
             continue
         seen.add(url)
-        if len(seen) > MAX_ASSETS_PER_IMPORT:
+        if created >= MAX_ASSETS_PER_IMPORT:
             break
         if ctx.store.find_asset(ctx.project.id, "endpoint", url) is None:
             ctx.store.upsert_asset(ctx.project.id, "endpoint", url,
@@ -208,7 +233,8 @@ def _ingest_ffuf(ctx: ToolContext, parsed: Mapping[str, Any]) -> dict[str, Any]:
                                          "length": record.get("length", 0),
                                          "words": record.get("words", 0)})
             created += 1
-    return {"assets_created": created, "total": len(parsed.get("results", []))}
+    return {"assets_created": created, "total": len(parsed.get("results", [])),
+            "unique": len(seen)}
 
 
 # ---------------------------------------------------------------------------
@@ -232,14 +258,19 @@ def import_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         except Exception as exc:
             return ToolResult.failure(f"cannot read '{path}': {getattr(exc, 'message', exc)}")
         try:
-            raw_bytes = Path(resolved).read_bytes()[:MAX_IMPORT_BYTES]
-            if len(raw_bytes) >= MAX_IMPORT_BYTES:
+            # Streamed read with a hard cap: a huge scan file must not be
+            # fully loaded into memory just to be sliced afterwards.
+            with open(resolved, "rb") as fh:
+                raw_bytes = fh.read(MAX_IMPORT_BYTES + 1)
+            if len(raw_bytes) > MAX_IMPORT_BYTES:
                 return ToolResult.failure(f"scan output exceeds {MAX_IMPORT_BYTES} bytes")
             text = raw_bytes.decode("utf-8", "replace")
         except OSError as exc:
             return ToolResult.failure(f"cannot read '{path}': {exc}")
     if not text:
         return ToolResult.failure("scan output is empty")
+    if len(text.encode("utf-8", "replace")) > MAX_IMPORT_BYTES:
+        return ToolResult.failure(f"scan output exceeds {MAX_IMPORT_BYTES} bytes")
 
     try:
         parsed = _PARSERS[source](text)

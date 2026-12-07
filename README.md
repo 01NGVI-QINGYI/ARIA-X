@@ -25,7 +25,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-369%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-373%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.3.0-orange">
 </p>
 
@@ -61,7 +61,7 @@ flowchart LR
     subgraph CORE["ARIA-X 核心层"]
         ST["统一状态层<br/>store/ (SQLite)<br/>15 表 WAL 持久化<br/>探索图与资产图"]
         OR["统一编排层<br/>engine/ 主循环<br/>四维预算与 Todo<br/>跨进程锁与续跑"]
-        EX["受控执行层<br/>agents · tools · llm<br/>27 工具与沙箱<br/>Scope 与 DNS 钉扎"]
+        EX["受控执行层<br/>agents · tools · llm<br/>28 工具与沙箱<br/>Scope 与 DNS 钉扎"]
     end
 
     OUT["可复现输出<br/>report · server · web<br/>证据链报告与审计<br/>本地 SSE 控制台"]
@@ -115,6 +115,8 @@ ARIA-X 将上下文感知的智能体推理与结构化状态管理、工具执�
 - **分级审批门**：当 `safety.approval = "ask"` 时，`high` / `critical` 风险工具会生成审批记录并阻塞等待人工确认；`deny` 直接拒绝；`auto` 放行但依然受 Scope 与命令策略约束。
 - **结构化证据链报告**：每次运行在 `runs/<run_id>/` 下生成 `report.md`、`report.html` 与 `findings.json`，并与 SQLite 状态图、JSONL 事件流及审计表一一对应。
 - **零 CDN 本地控制台**：内置基于原生 HTML/CSS/JS 与 SSE 实时事件流的本地 Web 控制台（默认仅绑定 `127.0.0.1:8787`，支持 Bearer Token 认证）。
+- **扫描结果回流（v0.4.0）**：`import_scan` 将 nmap / nuclei / ffuf 的结构化输出解析入库（资产、低置信度发现与摘要事实），扫描本身仍由沙箱容器内的成熟工具执行，本工具零网络流量。
+- **状态化 HTTP 会话（v0.4.0）**：`http_request` 支持命名 Cookie 会话（值全程脱敏、双账号越权对比）、`follow_redirects` 首跳控制与越界重定向截停取证。
 - **交互式 PTY 会话（v0.1.1）**：新增 `session_open`、`session_send`、`session_read`、`session_close`、`session_list`，用于在本机隔离实验环境中驱动需要持续终端交互的程序；创建会话和发送输入均为高风险操作，必须经过命令策略、Scope 校验与审批门。每次运行最多 4 个并发会话，空闲会话会被清理；详情见 [更新日志](CHANGELOG.md)。
 - **三语 Web 控制台与三语报告模板（v0.2.0）**：Web 控制台支持在 Settings 中切换 `English` / `简体中文` / `日本語`（默认英文，仅更新界面展示标签并保存在浏览器 `localStorage`，不改写报告正文）；报告渲染器 `aria_x.report.render` 支持显式 `en` / `zh-CN` / `ja` 固定文案模板，同时现有 CLI 与 Demo 入口默认仍生成英文固定文案报告。
 
@@ -260,7 +262,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 | `aria-x run --goal ...` | 按指定配置与目标无头运行一次验证任务 |
 | `aria-x serve` | 启动本地 Web 控制台（默认绑定 `127.0.0.1:8787`） |
 | `aria-x doctor [--llm]` | 检查 Python 版本、配置、目录、工具、引擎、沙箱及模型连通性 |
-| `aria-x tools [--json]` | 列出全部 27 个内置工具的名称、风险等级与 Scope 要求 |
+| `aria-x tools [--json]` | 列出全部 28 个内置工具的名称、风险等级与 Scope 要求 |
 | `aria-x projects / graph / report / export` | 查询项目列表、状态图摘要、报告路径（支持 `report <run_id>` 与 `report --project-id <project_id>`，旧归档兼容见 [CHANGELOG.md](CHANGELOG.md)）或导出完整 JSON |
 
 - **全局参数**：`-c/--config <path>`（可置于子命令前或后）、`--version`。
@@ -330,13 +332,14 @@ max_idle_rounds = 2
 
 ---
 
-## 内置工具目录（27 个）
+## 内置工具目录（28 个）
 
 | 类别 | 工具名称 | 风险与安全约束 |
 | :--- | :--- | :--- |
 | **终端与文件** | `terminal_exec` (high)、`file_read` (medium)、`file_write` (high)、`file_list` (low) | 沙箱隔离 + 工作目录路径限制（Path Jail）+ 命令策略过滤 |
 | **交互会话（PTY）** | `session_open` (high)、`session_send` (high)、`session_read`、`session_close`、`session_list` | 驱动 msfconsole / ssh / 数据库 REPL / 反弹 shell；同一套 scope 与命令策略 |
-| **目标网络探测** | `http_request`、`dns_lookup`、`port_scan` (high)、`tls_probe`、`web_probe` | 每次调用前强制执行 `Scope` 白名单与限速校验 |
+| **目标网络探测** | `http_request`（支持命名会话与重定向控制）、`dns_lookup`、`port_scan` (high)、`tls_probe`、`web_probe`（软 404 基线 + 端点发现） | 每次调用前强制执行 `Scope` 白名单与限速校验 |
+| **扫描结果回流** | `import_scan` (medium) | 解析 nmap / nuclei / ffuf 结构化输出入库；零网络流量，文件必须在 workdir 内 |
 | **外部资料检索** | `web_search` | 仅查询公开资料，不接触测试目标 |
 | **黑板与图谱** | `add_fact`、`add_finding`、`add_asset`、`anchor_node`、`graph_query` | 状态图节点、边与证据写入 |
 | **计划与记忆** | `todo_update`、`search_traces`、`memory_store`、`memory_search` | 跨唤醒计划维护与零依赖 TF-IDF 轨迹检索 |
@@ -430,7 +433,7 @@ docker run --rm -p 127.0.0.1:8787:8787 \
 ### 测试与离线验证门
 
 ```bash
-bash scripts/verify.sh          # 运行全部 369 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 373 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试
 bash scripts/dev.sh doctor      # 运行环境自检
 ```
@@ -451,13 +454,13 @@ ARIA-X/
 │   ├── store/                 # SQLite 15 表 Schema 与数据访问层
 │   ├── engine/                # 预算护栏、调度器、上下文构建与编排主循环
 │   ├── agents/                # Agent 循环、角色边界、提示词契约与 Worker 实现
-│   ├── tools/                 # 27 个内置工具、Scope 白名单、沙箱与审批门
+│   ├── tools/                 # 28 个内置工具、Scope 白名单、沙箱与审批门
 │   ├── llm/                   # 多模型 Provider、路由器、Mock/Scenario 替身与 JSON 修复
 │   ├── memory/                # 零依赖 TF-IDF 检索（支持中英日分词）
 │   ├── report/                # Markdown / HTML / findings.json 报告渲染器
 │   ├── server/                # ThreadingHTTPServer REST API 与 SSE 服务端
 │   └── web/                   # 零 CDN 本地控制台前端（HTML/CSS/JS）
-├── tests/                     # 369 个单元与集成测试
+├── tests/                     # 373 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图
@@ -467,7 +470,7 @@ ARIA-X/
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块职责、数据流、SQLite 表结构、HTTP API 与事件列表 |
 | [docs/FUSION.md](docs/FUSION.md) | 与 ARTEX / Cairn / PentAGI 的逐项架构映射与工程取舍 |
-| [docs/TOOLS.md](docs/TOOLS.md) | 27 个内置工具的参数定义、风险分级与 Scope 校验行为 |
+| [docs/TOOLS.md](docs/TOOLS.md) | 28 个内置工具的参数定义、风险分级与 Scope 校验行为 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 技术防护机制、威胁模型、敏感信息脱敏与安全漏洞披露流程 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 本地与容器化部署、模型接入、沙箱配置与常见排障 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 当前实现、开发计划与版本范围 |
@@ -495,7 +498,7 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 本项目的**架构收敛、代码实现、单元测试、离线验证脚本及中英文文档**均在 **DeepSeek Harness（DeepSeek-V4.1-Flash-1017）** 的辅助下完成：
 - 将三套异构技术栈（Go / Python / Go+TS）的核心概念抽象为统一的 Python 状态机与 SQLite 数据模型；
 - 实现并重构编排引擎、工具注册表、LLM 路由、HTTP API 与本地 Web 控制台；
-- 编写 354 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
+- 编写 373 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
 
 架构取舍、安全边界与最终代码均由项目维护者审阅把关。
 

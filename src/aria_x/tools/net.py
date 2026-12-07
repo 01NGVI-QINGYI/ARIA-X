@@ -35,7 +35,7 @@ from typing import Any
 
 from .. import __version__
 from ..errors import ScopeViolation
-from ..util import json_dumps, now_iso, parse_bool, redact, truncate
+from ..util import json_dumps, now_iso, parse_bool, redact, sha256_text, truncate
 from .base import ToolContext, ToolRegistry, ToolResult, ToolSpec
 from .dnspin import pin_resolution
 from .terminal import audit, clamp_float, clamp_int
@@ -89,9 +89,11 @@ class _LockedCookieJar(http.cookiejar.CookieJar):
         with self._mx:
             super().add_cookie_header(request)
 
-    def extract_cookies(self, request, response) -> None:  # type: ignore[override]
+    def extract_cookies(self, response, request) -> None:  # type: ignore[override]
+        # NOTE: stdlib signature is extract_cookies(response, request); callers
+        # pass positionally, so both parameters must keep this exact order.
         with self._mx:
-            super().extract_cookies(request, response)
+            super().extract_cookies(response, request)
 
 
 def _session_jar(ctx: ToolContext, name: str) -> _LockedCookieJar:
@@ -438,7 +440,9 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
                    "refused_target": stop.to_url, "elapsed_ms": elapsed_ms})
             text = (f"HTTP {stop.status} {method} {stop.from_url} — redirect to "
                     f"{stop.to_url} refused by scope ({elapsed_ms} ms)")
-            return ToolResult.success(stop_payload, text=text)
+            return ToolResult.success(
+                stop_payload, text=text,
+                artifacts=[stop_payload["evidence_path"]] if stop_payload.get("evidence_path") else None)
         set_cookie_values: list[str] = []
         with resp:
             status = int(getattr(resp, "status", 0) or getattr(resp, "code", 0) or 0)
@@ -528,6 +532,16 @@ def http_request(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     return _http_request(ctx, method=method, url=url, headers=headers, body=body,
                          timeout=timeout, max_bytes=max_bytes, save_evidence=True,
                          session=session, follow_redirects=follow_redirects)
+
+
+def _normalize_soft404(excerpt: str, marker: str) -> str:
+    """Blank the request-specific marker (random hex / echoed path) so a custom
+    404 template that echoes the requested path compares equal to the baseline."""
+    text = str(excerpt or "")
+    for token in {str(marker or ""), str(marker or "").lstrip("/")}:
+        if token:
+            text = text.replace(token, "\x00")
+    return text
 
 
 def os_urandom_hex(nbytes: int = 4) -> str:
@@ -855,6 +869,7 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     timeout = clamp_float(kwargs.get("timeout"), 1.0, 30.0, 6.0)
     results: list[dict[str, Any]] = []
     bodies: list[tuple[str, str, str]] = []
+    soft404_bodies: list[tuple[dict[str, Any], str, str]] = []
     started = time.monotonic()
     for path in paths:
         url = urllib.parse.urljoin(base_url, path)
@@ -875,32 +890,50 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
                         "length": payload.get("body_length", 0),
                         "content_type": payload.get("content_type", ""),
                         "redirect": payload.get("redirect", "")})
-        bodies.append((path or "/", str(payload.get("content_type") or ""),
-                       str(payload.get("body_excerpt") or "")))
+        excerpt = str(payload.get("body_excerpt") or "")
+        bodies.append((path or "/", str(payload.get("content_type") or ""), excerpt))
+        soft404_bodies.append((results[-1], excerpt, path or "/"))
 
     # Soft-404 baseline: one extra request to a path that should not exist.
     # Applications that answer 200 with an identical page for everything
     # (SPAs, custom 404 handlers) are flagged instead of flooding the graph
-    # with identical "found" endpoints.
+    # with identical "found" endpoints. Under a URL-prefix scope the random
+    # baseline path may be out of scope; then the baseline is skipped instead
+    # of failing the whole probe.
     baseline: dict[str, Any] = {}
-    baseline_url = urllib.parse.urljoin(base_url, f"aria-x-soft404-{os_urandom_hex()}")
-    baseline_probe = _http_request(ctx, method="GET", url=baseline_url, headers={}, body=None,
-                                   timeout=timeout, max_bytes=8192, save_evidence=False)
+    baseline_token = os_urandom_hex()
+    baseline_url = urllib.parse.urljoin(base_url, f"aria-x-soft404-{baseline_token}")
+    try:
+        baseline_probe = _http_request(ctx, method="GET", url=baseline_url, headers={}, body=None,
+                                       timeout=timeout, max_bytes=8192, save_evidence=False)
+    except Exception:
+        baseline_probe = ToolResult.failure("baseline unavailable")
     if baseline_probe.ok:
         bp = baseline_probe.data or {}
+        base_excerpt = str(bp.get("body_excerpt") or "")
+        base_hash = sha256_text(base_excerpt)[:12]
+        base_norm = sha256_text(_normalize_soft404(base_excerpt, baseline_token))[:12]
         baseline = {"status": bp.get("status"), "length": bp.get("body_length", 0)}
-        for entry in results:
+        for entry, entry_excerpt, entry_marker in soft404_bodies:
             if not entry.get("ok"):
                 continue
-            if (entry.get("status") == baseline.get("status")
-                    and abs(int(entry.get("length") or 0) - int(baseline.get("length") or 0)) <= 4):
+            same_status = entry.get("status") == baseline.get("status")
+            same_body = (sha256_text(entry_excerpt)[:12] == base_hash
+                         or sha256_text(_normalize_soft404(entry_excerpt, entry_marker))[:12] == base_norm)
+            if same_status and same_body:
                 entry["soft404_suspect"] = True
 
     # Same-origin candidates from robots.txt / sitemap.xml / HTML, persisted as
     # endpoint assets so the planner sees them without a manual add_asset call.
+    # A same-origin candidate can still fall outside a URL-prefix scope (e.g.
+    # scope covers /api only, robots lists /admin): authorize before writing.
     candidates = _discovered_candidates(base_url, bodies)
     assets_created = 0
     for candidate in candidates:
+        try:
+            ctx.scope.require_url(candidate, "GET")
+        except Exception:
+            continue  # discovered but out of scope: visible in output, not persisted
         try:
             existing = ctx.store.find_asset(ctx.project.id, "endpoint", candidate)
             if existing is None:

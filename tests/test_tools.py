@@ -149,10 +149,18 @@ class ToolTestCase(unittest.TestCase):
         self.assertEqual(result.data["status"], 200)
         self.assertTrue(result.data["final_url"].endswith("/ok"))
 
-    def test_http_redirect_to_out_of_scope_host_is_denied(self):
+    def test_http_redirect_to_out_of_scope_host_is_stopped_and_kept_as_evidence(self):
         result = self.run_tool("http_request", url=f"{self.base}/jump")
-        self.assertFalse(result.ok)
-        self.assertIn("scope", result.error)
+        # The in-scope request succeeded; only the NEXT hop is out of scope.
+        # The observation (open redirect) is returned instead of being lost.
+        self.assertTrue(result.ok, result.error)
+        self.assertTrue(result.data["redirect_stopped"])
+        self.assertEqual(result.data["status"], 302)
+        self.assertEqual(result.data["redirect"], "http://evil.test/")
+        refused = [entry for entry in result.data["redirects"] if entry.get("scope") == "refused"]
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(refused[0]["to"], "http://evil.test/")
+        # The refusal is still audited as a scope denial.
         denied = [a for a in self.store.list_audit(self.project.id) if a.decision == "denied"]
         self.assertTrue(any("evil.test" in (a.target or "") for a in denied))
 
@@ -197,7 +205,7 @@ class ToolTestCase(unittest.TestCase):
         from unittest import mock
         import urllib.request
         from aria_x.errors import ScopeViolation
-        from aria_x.tools.net import _ScopedRedirectHandler
+        from aria_x.tools.net import _RedirectScopeStop, _ScopedRedirectHandler
 
         # 1. Encoded traversal on path-scoped target must fail BEFORE build_opener
         ctx_prefix = self.ctx.child(scope=Scope(ScopeConfig(
@@ -222,7 +230,10 @@ class ToolTestCase(unittest.TestCase):
             self.assertIn("scope", res.error)
             opener_mock.assert_not_called()
 
-        # 3. Hop-by-hop redirect handler blocks encoded traversal and out-of-prefix redirects
+        # 3. Hop-by-hop redirect handler stops out-of-prefix/encoded-traversal
+        #    redirects with a _RedirectScopeStop that PRESERVES the evidence
+        #    (status, refused Location) instead of a bare scope failure; the
+        #    chain is recorded with scope="refused" for the audit trail.
         handler = _ScopedRedirectHandler(ctx_prefix, [])
         req = urllib.request.Request(f"{self.base}/api/start")
         for loc in (
@@ -231,8 +242,17 @@ class ToolTestCase(unittest.TestCase):
             f"{self.base}/api/%252525252520",
             "/admin",
         ):
-            with self.assertRaises(ScopeViolation):
-                handler.redirect_request(req, None, 302, "Found", {}, loc)
+            log: list[dict[str, Any]] = []
+            handler_stops = _ScopedRedirectHandler(ctx_prefix, log)
+            with self.assertRaises(_RedirectScopeStop) as caught:
+                handler_stops.redirect_request(req, None, 302, "Found", {}, loc)
+            self.assertEqual(caught.exception.status, 302)
+            self.assertEqual(len(log), 1)
+            self.assertEqual(log[0].get("scope"), "refused")
+        # Raw invalid characters in the Location are still a hard ScopeViolation
+        # (before any scope decision); encoded ones go through the stop path above.
+        with self.assertRaises(ScopeViolation):
+            handler.redirect_request(req, None, 302, "Found", {}, "http://x/y\\z")
 
     def test_web_search_offline_fails_cleanly(self):
         with mock.patch("urllib.request.urlopen",

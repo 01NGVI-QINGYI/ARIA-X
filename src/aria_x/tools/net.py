@@ -17,10 +17,13 @@ subject to target scope. It is still audited.
 
 from __future__ import annotations
 
+import http.cookiejar
 import json
+import os
 import re
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -32,7 +35,7 @@ from typing import Any
 
 from .. import __version__
 from ..errors import ScopeViolation
-from ..util import json_dumps, now_iso, redact, truncate
+from ..util import json_dumps, now_iso, parse_bool, redact, truncate
 from .base import ToolContext, ToolRegistry, ToolResult, ToolSpec
 from .dnspin import pin_resolution
 from .terminal import audit, clamp_float, clamp_int
@@ -43,9 +46,70 @@ MAX_HTTP_BYTES = 2_000_000
 MAX_EVIDENCE_EXCERPT = 8000
 MAX_HEADER_CHARS = 4000
 _SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "proxy-authorization",
-                      "x-api-key", "x-auth-token", "www-authenticate"}
+                      "x-api-key", "x-auth-token"}
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$")
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+_SESSIONS_LOCK = threading.Lock()
+_MAX_SESSION_NAME = 64
+
+
+class _RedirectScopeStop(Exception):
+    """Raised when a redirect hop leaves the authorized scope.
+
+    The in-scope request itself succeeded and its 3xx status, headers and the
+    refused Location are carried on this exception so the caller can return
+    them as a normal observation (open-redirect evidence) instead of losing
+    everything to a bare scope failure.
+    """
+
+    def __init__(self, status: int, from_url: str, to_url: str,
+                 headers: dict[str, str]) -> None:
+        super().__init__(f"redirect to {to_url} refused by scope")
+        self.status = int(status)
+        self.from_url = str(from_url)
+        self.to_url = str(to_url)
+        self.headers = dict(headers or {})
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Turn automatic redirect following off: 3xx arrives as the final response."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        return None
+
+
+class _LockedCookieJar(http.cookiejar.CookieJar):
+    """CookieJar guarded by a lock: concurrent workers may share one named session."""
+
+    def __init__(self) -> None:  # type: ignore[no-untyped-def]
+        super().__init__()
+        self._mx = threading.Lock()
+
+    def add_cookie_header(self, request) -> None:  # type: ignore[override]
+        with self._mx:
+            super().add_cookie_header(request)
+
+    def extract_cookies(self, request, response) -> None:  # type: ignore[override]
+        with self._mx:
+            super().extract_cookies(request, response)
+
+
+def _session_jar(ctx: ToolContext, name: str) -> _LockedCookieJar:
+    """Return the named in-memory cookie jar for this engagement, creating it once."""
+    sessions = getattr(ctx, "http_sessions", None)
+    if sessions is None:  # contexts built before the field existed
+        sessions = {}
+        try:
+            setattr(ctx, "http_sessions", sessions)
+        except Exception:
+            pass
+    key = str(name or "").strip()[:_MAX_SESSION_NAME]
+    with _SESSIONS_LOCK:
+        jar = sessions.get(key)
+        if jar is None:
+            jar = _LockedCookieJar()
+            sessions[key] = jar
+        return jar
 
 
 # ---------------------------------------------------------------------------
@@ -53,11 +117,56 @@ _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 # ---------------------------------------------------------------------------
 
 
+def _redact_www_authenticate(value: str) -> str:
+    """Keep the auth scheme and realm (not secrets), drop challenge material.
+
+    ``WWW-Authenticate: Bearer realm="api", error="invalid_token"`` becomes
+    ``Bearer realm="api"``. Knowing which scheme a login endpoint speaks is
+    required for authorized testing; the challenge values are not.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    scheme = text.split(None, 1)[0]
+    realm = re.search(r'realm=("([^"]*)"|[^\s,;]+)', text, re.I)
+    if realm:
+        return f'{scheme} realm={realm.group(0).split("=", 1)[1]}'.strip()
+    return scheme
+
+
+def _parse_set_cookie(value: str) -> dict[str, Any]:
+    """Describe one Set-Cookie with the VALUE REDACTED but names/flags visible.
+
+    ``sessionid=abc123; Path=/; HttpOnly; Secure; SameSite=Lax`` becomes
+    ``{"name": "sessionid", "value": "[REDACTED]", "attributes": {...}}`` so
+    the model can reason about session mechanics without ever seeing the
+    credential itself.
+    """
+    parts = [p.strip() for p in str(value or "").split(";") if p.strip()]
+    name, _, raw_value = (parts[0] if parts else "").partition("=")
+    attributes: dict[str, Any] = {}
+    for part in parts[1:]:
+        key, _, val = part.partition("=")
+        low = key.strip().lower()
+        if low in {"httponly", "secure"}:
+            attributes[low] = True
+        elif low in {"path", "domain", "samesite", "expires", "max-age", "version"}:
+            attributes[low] = truncate(val.strip(), 64)
+    return {
+        "name": truncate(name.strip(), 64),
+        "value": "[REDACTED]" if raw_value.strip() else "",
+        "attributes": attributes,
+    }
+
+
 def _redact_headers(headers: dict[str, str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for key, value in (headers or {}).items():
         text = str(value)
-        if str(key).lower() in _SENSITIVE_HEADERS:
+        low = str(key).lower()
+        if low == "www-authenticate":
+            out[str(key)] = _redact_www_authenticate(text)
+        elif low in _SENSITIVE_HEADERS:
             out[str(key)] = "[REDACTED]"
         else:
             out[str(key)] = truncate(redact(text), 600)
@@ -179,9 +288,29 @@ class _ScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
         if "\\" in raw_new or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw_new):
             raise ScopeViolation("redirect target contains invalid characters", target=raw_new)
         absolute = urllib.parse.urljoin(req.full_url, raw_new)
-        decision = self.ctx.scope.require_url(absolute, "GET")
-        approved = _verified_target(self.ctx, decision, decision.host or absolute,
-                                    decision.port)
+        try:
+            decision = self.ctx.scope.require_url(absolute, "GET")
+            approved = _verified_target(self.ctx, decision, decision.host or absolute,
+                                        decision.port)
+        except ScopeViolation as exc:
+            # The in-scope request DID answer with a 3xx whose Location points
+            # outside the authorized scope. That is itself a security-relevant
+            # observation (open redirect). Record the refused hop, audit it and
+            # surface the captured status/headers as evidence instead of
+            # collapsing the whole call into a bare scope failure.
+            self.log.append({"from": req.full_url, "to": absolute, "status": int(code),
+                             "scope": "refused", "reason": str(getattr(exc, "message", exc))})
+            audit(self.ctx, "http_request", "denied", absolute,
+                  {"from": req.full_url, "status": int(code),
+                   "reason": "redirect target outside authorized scope"})
+            captured: dict[str, str] = {}
+            try:
+                for key, value in list(headers.items())[:40]:
+                    captured[str(key)] = truncate(str(value), 600)
+            except Exception:
+                captured = {}
+            raise _RedirectScopeStop(int(code), req.full_url, absolute,
+                                      captured) from None
         if decision.host:
             self.pins[decision.host.lower().rstrip(".")] = approved
         self.ctx.scope.acquire_slot(decision.host or "")
@@ -200,7 +329,8 @@ class _ScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str, str] | None,
                   body: str | None, timeout: float, max_bytes: int,
-                  save_evidence: bool) -> ToolResult:
+                  save_evidence: bool, session: str = "",
+                  follow_redirects: bool = True) -> ToolResult:
     method = method.upper()
     if method not in _ALLOWED_METHODS:
         return ToolResult.failure(f"unsupported HTTP method '{method}'",
@@ -233,9 +363,16 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
         approved = _verified_target(ctx, decision, host, decision.port)
         if decision.host:
             request_pins[decision.host.lower().rstrip(".")] = approved
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            _ScopedRedirectHandler(ctx, redirects, request_pins))
+        handlers: list[Any] = [urllib.request.ProxyHandler({})]
+        if follow_redirects:
+            handlers.append(_ScopedRedirectHandler(ctx, redirects, request_pins))
+        else:
+            handlers.append(_NoRedirectHandler())
+        if session:
+            # Named session: cookies are stored in the engagement's in-memory
+            # jar and attached by domain, so cross-origin hops never leak them.
+            handlers.append(urllib.request.HTTPCookieProcessor(_session_jar(ctx, session)))
+        opener = urllib.request.build_opener(*handlers)
         try:
             # Contact exactly the address that scope authorized (see tools.dnspin).
             # Request-local map: a concurrent authorization for the same host
@@ -255,11 +392,63 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
         except (ssl.SSLError, OSError) as exc:
             audit(ctx, "http_request", "error", url, {"error": str(exc)})
             return ToolResult.failure(f"request failed: {exc}", data={"url": url, "method": method})
+        except _RedirectScopeStop as stop:
+            # In-scope hop answered 3xx; the NEXT hop is out of scope. Return
+            # the captured observation (open-redirect evidence) as a normal
+            # result so the model and the report keep the status, headers and
+            # refused Location.
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            stop_headers = _redact_headers(stop.headers)
+            stop_payload: dict[str, Any] = {
+                "url": url,
+                "final_url": stop.from_url,
+                "method": method,
+                "status": stop.status,
+                "reason": "redirect_stopped",
+                "ok": False,
+                "headers": stop_headers,
+                "body_excerpt": "[redirect stopped: the next hop is outside the authorized "
+                                "scope; the 3xx response body was not captured]",
+                "body_length": 0,
+                "truncated": False,
+                "elapsed_ms": elapsed_ms,
+                "content_type": stop_headers.get("Content-Type", ""),
+                "redirect": stop.to_url,
+                "redirects": redirects,
+                "redirect_stopped": True,
+            }
+            if session:
+                stop_payload["session"] = str(session)[:_MAX_SESSION_NAME]
+            if save_evidence:
+                evidence_path = _save_evidence(ctx, {
+                    "request": {"url": url, "method": method,
+                                "headers": _redact_headers(request_headers),
+                                "body_excerpt": truncate(redact(str(body or "")), 2000)},
+                    "response": {"status": stop.status, "headers": stop_headers,
+                                 "redirect": stop.to_url,
+                                 "note": "next hop refused by scope"},
+                    "scope": decision.to_dict(),
+                    "redirects": redirects,
+                    "elapsed_ms": elapsed_ms,
+                }, prefix="http")
+                if evidence_path:
+                    stop_payload["evidence_path"] = evidence_path
+            audit(ctx, "http_request", "completed", url,
+                  {"status": stop.status, "redirect_stopped": True,
+                   "refused_target": stop.to_url, "elapsed_ms": elapsed_ms})
+            text = (f"HTTP {stop.status} {method} {stop.from_url} — redirect to "
+                    f"{stop.to_url} refused by scope ({elapsed_ms} ms)")
+            return ToolResult.success(stop_payload, text=text)
+        set_cookie_values: list[str] = []
         with resp:
             status = int(getattr(resp, "status", 0) or getattr(resp, "code", 0) or 0)
             final_url = getattr(resp, "geturl", lambda: url)()
             response_headers = _response_headers(resp)
             content_type = response_headers.get("Content-Type", "")
+            try:
+                set_cookie_values = [str(v) for v in (resp.headers.get_all("Set-Cookie") or [])]
+            except Exception:
+                set_cookie_values = []
             try:
                 raw = resp.read(max_bytes + 1)
             except (OSError, socket.timeout) as exc:
@@ -292,6 +481,10 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
         "redirect": headers_lower.get("location", ""),
         "redirects": redirects,
     }
+    if session:
+        payload["session"] = str(session)[:_MAX_SESSION_NAME]
+    if set_cookie_values:
+        payload["set_cookies"] = [_parse_set_cookie(v) for v in set_cookie_values]
     if save_evidence:
         evidence_path = _save_evidence(ctx, {
             "request": {"url": url, "method": method,
@@ -328,8 +521,18 @@ def http_request(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     max_bytes = clamp_int(kwargs.get("max_bytes"), 256, MAX_HTTP_BYTES, 65536)
     headers = kwargs.get("headers") if isinstance(kwargs.get("headers"), dict) else {}
     body = kwargs.get("body")
+    session = str(kwargs.get("session") or "").strip()
+    if len(session) > _MAX_SESSION_NAME:
+        session = session[:_MAX_SESSION_NAME]
+    follow_redirects = parse_bool(kwargs.get("follow_redirects"), default=True)
     return _http_request(ctx, method=method, url=url, headers=headers, body=body,
-                         timeout=timeout, max_bytes=max_bytes, save_evidence=True)
+                         timeout=timeout, max_bytes=max_bytes, save_evidence=True,
+                         session=session, follow_redirects=follow_redirects)
+
+
+def os_urandom_hex(nbytes: int = 4) -> str:
+    """Short random suffix for one-shot baseline paths (never a secret)."""
+    return os.urandom(max(1, nbytes)).hex()
 
 
 def dns_lookup(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
@@ -578,6 +781,63 @@ DEFAULT_WEB_PATHS = ["", "robots.txt", "sitemap.xml", ".well-known/security.txt"
                      "login", "admin", "api", "health"]
 
 
+_HREF_RE = re.compile(r"""(?:href|src|action)\s*=\s*["']([^"'#\s]+)""", re.I)
+_SITEMAP_LOC_RE = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.I)
+_ROBOTS_RULE_RE = re.compile(r"^\s*(?:disallow|allow)\s*:\s*(\S+)", re.I | re.M)
+_STATIC_SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff",
+                         ".woff2", ".ttf", ".eot", ".css", ".map")
+_MAX_CANDIDATES = 25
+
+
+def _same_origin_candidate(base_url: str, raw_link: str) -> str | None:
+    """Return a same-origin absolute URL for a discovered link, or None."""
+    link = str(raw_link or "").strip()
+    if not link or link.startswith(("mailto:", "javascript:", "data:", "tel:")):
+        return None
+    absolute = urllib.parse.urljoin(base_url, link)
+    parts = urllib.parse.urlsplit(absolute)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        return None
+    base = urllib.parse.urlsplit(base_url)
+    if (parts.scheme, parts.netloc) != (base.scheme, base.netloc):
+        return None
+    if not parts.path or parts.path.endswith(_STATIC_SKIP_SUFFIXES):
+        return None
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+
+
+def _discovered_candidates(base_url: str, bodies: list[tuple[str, str, str]]) -> list[str]:
+    """Extract same-origin endpoint candidates from fetched robots/sitemap/HTML bodies.
+
+    ``bodies`` is a list of ``(path, content_type, body_excerpt)`` from this probe.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def add(candidate: str | None) -> None:
+        if not candidate or candidate in seen:
+            return
+        seen.add(candidate)
+        found.append(candidate)
+
+    for path, content_type, body in bodies:
+        text = str(body or "")
+        if not text:
+            continue
+        low_path = (path or "").lower()
+        is_html = "html" in (content_type or "").lower()
+        if low_path.endswith("robots.txt"):
+            for rule in _ROBOTS_RULE_RE.findall(text):
+                add(_same_origin_candidate(base_url, rule))
+        elif low_path.endswith(".xml") or "xml" in (content_type or "").lower():
+            for loc in _SITEMAP_LOC_RE.findall(text):
+                add(_same_origin_candidate(base_url, loc))
+        if is_html:
+            for link in _HREF_RE.findall(text):
+                add(_same_origin_candidate(base_url, link))
+    return found[:_MAX_CANDIDATES]
+
+
 def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     base_url = str(kwargs.get("base_url") or "").strip()
     if not base_url:
@@ -594,6 +854,7 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         base_url = base_url + "/"
     timeout = clamp_float(kwargs.get("timeout"), 1.0, 30.0, 6.0)
     results: list[dict[str, Any]] = []
+    bodies: list[tuple[str, str, str]] = []
     started = time.monotonic()
     for path in paths:
         url = urllib.parse.urljoin(base_url, path)
@@ -614,9 +875,52 @@ def web_probe(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
                         "length": payload.get("body_length", 0),
                         "content_type": payload.get("content_type", ""),
                         "redirect": payload.get("redirect", "")})
+        bodies.append((path or "/", str(payload.get("content_type") or ""),
+                       str(payload.get("body_excerpt") or "")))
+
+    # Soft-404 baseline: one extra request to a path that should not exist.
+    # Applications that answer 200 with an identical page for everything
+    # (SPAs, custom 404 handlers) are flagged instead of flooding the graph
+    # with identical "found" endpoints.
+    baseline: dict[str, Any] = {}
+    baseline_url = urllib.parse.urljoin(base_url, f"aria-x-soft404-{os_urandom_hex()}")
+    baseline_probe = _http_request(ctx, method="GET", url=baseline_url, headers={}, body=None,
+                                   timeout=timeout, max_bytes=8192, save_evidence=False)
+    if baseline_probe.ok:
+        bp = baseline_probe.data or {}
+        baseline = {"status": bp.get("status"), "length": bp.get("body_length", 0)}
+        for entry in results:
+            if not entry.get("ok"):
+                continue
+            if (entry.get("status") == baseline.get("status")
+                    and abs(int(entry.get("length") or 0) - int(baseline.get("length") or 0)) <= 4):
+                entry["soft404_suspect"] = True
+
+    # Same-origin candidates from robots.txt / sitemap.xml / HTML, persisted as
+    # endpoint assets so the planner sees them without a manual add_asset call.
+    candidates = _discovered_candidates(base_url, bodies)
+    assets_created = 0
+    for candidate in candidates:
+        try:
+            existing = ctx.store.find_asset(ctx.project.id, "endpoint", candidate)
+            if existing is None:
+                ctx.store.upsert_asset(ctx.project.id, "endpoint", candidate,
+                                       meta={"discovered_by": "web_probe"})
+                assets_created += 1
+        except Exception:
+            pass
+
     elapsed_ms = int((time.monotonic() - started) * 1000)
-    audit(ctx, "web_probe", "completed", base_url, {"paths": len(paths), "elapsed_ms": elapsed_ms})
-    data = {"base_url": base_url, "results": results, "count": len(results), "elapsed_ms": elapsed_ms}
+    audit(ctx, "web_probe", "completed", base_url,
+          {"paths": len(paths), "elapsed_ms": elapsed_ms,
+           "candidates": len(candidates), "assets_created": assets_created})
+    data = {"base_url": base_url, "results": results, "count": len(results),
+            "elapsed_ms": elapsed_ms}
+    if baseline:
+        data["soft404_baseline"] = baseline
+    if candidates:
+        data["candidates"] = candidates
+        data["assets_created"] = assets_created
     return ToolResult.success(data, text=json_dumps(data))
 
 
@@ -720,6 +1024,11 @@ def register(registry: ToolRegistry) -> None:
         description=(
             "Issue one HTTP request to an in-scope URL and return status, selected response headers, "
             "a body excerpt, length and elapsed time. Non-2xx responses are returned as normal results. "
+            "Pass session=\"name\" to persist cookies in a named in-memory jar (login flows, multi-step "
+            "authenticated testing, or two sessions for authorization-differential checks). Cookie VALUES "
+            "are redacted everywhere; names and flags (HttpOnly/Secure/SameSite/Path) stay visible. "
+            "Set follow_redirects=false to capture the raw first 3xx response. A redirect whose next hop "
+            "leaves the authorized scope is stopped and returned as evidence, never followed. "
             "Request/response evidence is written to workdir/evidence/. Secrets are redacted."
         ),
         parameters={
@@ -731,6 +1040,12 @@ def register(registry: ToolRegistry) -> None:
                 "body": {"type": "string"},
                 "timeout": {"type": "number"},
                 "max_bytes": {"type": "integer"},
+                "session": {"type": "string",
+                            "description": "Named in-memory cookie jar, e.g. 'user_a' or 'admin'. "
+                                           "Empty = stateless (previous behaviour)."},
+                "follow_redirects": {"type": "boolean",
+                                     "description": "Follow redirects (default true). "
+                                                    "False returns the raw first 3xx response."},
             },
             "required": ["url"],
         },
@@ -794,7 +1109,9 @@ def register(registry: ToolRegistry) -> None:
         name="web_probe",
         description=(
             "GET a small wordlist of paths against an in-scope base URL and return status, length and "
-            "content-type for each. Use it to map an exposed surface without a heavy scanner."
+            "content-type for each. Probes one random path as a soft-404 baseline and flags responses "
+            "that match it. Parses robots.txt / sitemap.xml / HTML links into same-origin endpoint "
+            "candidates and persists new ones as endpoint assets for the planner."
         ),
         parameters={
             "type": "object",

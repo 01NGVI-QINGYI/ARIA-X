@@ -117,6 +117,9 @@ class Orchestrator:
         self._completion_summary = ""
         self._last_error = ""
         self._delegate_state = threading.local()
+        # Named HTTP session jars, one dict per orchestrator so concurrent
+        # workers share a login state; cleared when the run ends.
+        self._http_sessions: dict[str, Any] = {}
 
     # ------------------------------------------------------------------
     # public entry point
@@ -159,6 +162,12 @@ class Orchestrator:
                 closed = self.sessions.close_all()
                 if closed:
                     self._emit(LOG, {"message": f"closed {closed} interactive session(s)"})
+            except Exception:
+                pass
+            # HTTP session jars live only for this run; drop them so a later
+            # resume or a new run starts without stale login state.
+            try:
+                self._http_sessions.clear()
             except Exception:
                 pass
         return self._finalize(status, summary, error)
@@ -226,6 +235,7 @@ class Orchestrator:
             delegate=self._delegate_for("orchestrator"),
             request_approval=self._approval_for("orchestrator"),
             sessions=self.sessions,
+            http_sessions=self._http_sessions,
         )
         self.registry = self._registry_override or self._build_registry(base_ctx)
         self.goal_node = self._ensure_goal_node()

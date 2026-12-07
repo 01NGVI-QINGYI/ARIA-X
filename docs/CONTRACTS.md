@@ -148,12 +148,13 @@ Register exactly these names via `build_registry(ctx)` in `tools/builtin.py`:
 
 - `terminal_exec(command, timeout?, cwd?)` — risk high, sandbox + policy + scope heuristics, returns exit/stdout/stderr; records trace.
 - `file_read(path, max_bytes?)`, `file_write(path, content)`, `file_list(path?)` — workdir-jailed; medium/high risk.
-- `http_request(url, method?, headers?, body?, timeout?, max_bytes?)` — scope-guarded; saves request/response evidence; returns status, headers (redacted), body excerpt, length, elapsed.
+- `http_request(url, method?, headers?, body?, timeout?, max_bytes?, session?, follow_redirects?)` — scope-guarded; saves request/response evidence; returns status, headers (redacted), body excerpt, length, elapsed. `session="name"` persists cookies in a named in-memory jar (values redacted; names/flags visible); `follow_redirects=false` returns the raw first 3xx. A redirect whose next hop leaves scope is stopped and returned as evidence.
 - `dns_lookup(host, record_type?)` — scope-guarded; A/AAAA via getaddrinfo, reverse via gethostbyaddr.
 - `port_scan(host, ports?, timeout?, max_ports?)` — scope-guarded TCP connect, concurrency ≤ 32, rate-limited, returns open ports + banners (optional).
 - `tls_probe(host, port?)` — scope-guarded TLS handshake, cert subject/issuer/SAN/expiry/self-signed.
-- `web_probe(base_url, paths?)` — scope-guarded GET of a small wordlist, returns status/length/content-type.
+- `web_probe(base_url, paths?)` — scope-guarded GET of a small wordlist, returns status/length/content-type; probes a soft-404 baseline, parses robots/sitemap/HTML into same-origin endpoint candidates (persisted as endpoint assets).
 - `web_search(query)` — DuckDuckGo HTML endpoint; returns title/url/snippet; graceful failure; this is external research, not target traffic.
+- `import_scan(source, path? | text?)` — parses `nmap -oX` / `nuclei -jsonl` / `ffuf -of json` into assets, findings (nuclei only, confidence=low) and a summary fact; performs NO network traffic.
 - `add_fact(title, body, confidence?, intent_id?, asset_values?)` — writes node + edges from intent.
 - `add_finding(title, severity, body, asset_values?, intent_id?, cvss?, evidence?)` — writes finding + evidence.
 - `add_asset(kind, value, parent_value?)` — upsert asset under project.

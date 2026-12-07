@@ -144,6 +144,10 @@ class ToolContext:
     cancel: Any = None
     request_approval: Callable[[str, dict[str, Any], str, str], bool] | None = None
     sessions: Any = None
+    #: Named, in-memory HTTP cookie jars shared by ``http_request(session=...)``.
+    #: Values never leave the jar: output, evidence and traces carry names and
+    #: flags only, so plaintext session credentials do not enter model context.
+    http_sessions: dict[str, Any] = field(default_factory=dict)
 
     def child(self, **overrides: Any) -> "ToolContext":
         data = {
@@ -153,6 +157,7 @@ class ToolContext:
             "workdir": self.workdir, "budget": self.budget, "approvals": self.approvals,
             "delegate": self.delegate, "cancel": self.cancel,
             "request_approval": self.request_approval, "sessions": self.sessions,
+            "http_sessions": self.http_sessions,
         }
         data.update(overrides)
         return ToolContext(**data)

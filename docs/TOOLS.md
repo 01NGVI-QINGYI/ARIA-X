@@ -16,7 +16,7 @@
 > 但它不是运行时沙箱。真正的隔离来自 `sandbox.backend`（Docker）与 `Scope`；
 > `critical` 目前没有内置工具使用。
 
-## 总表（27 个）
+## 总表（28 个）
 
 | 名称 | 风险 | Scope | 必需参数 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -29,12 +29,13 @@
 | `file_read` | medium | — | `path` | 读取 workdir 内 UTF-8 文件 |
 | `file_write` | high | — | `path`, `content` | 写入 workdir 内文件 |
 | `file_list` | low | — | — | 列出 workdir 内目录 |
-| `http_request` | medium | 是 | `url` | 单次 HTTP 请求 |
+| `http_request` | medium | 是 | `url` | 单次 HTTP 请求；`session=` 命名会话保持 Cookie（值脱敏），`follow_redirects=false` 抓首跳，越界跳优雅截停取证 |
 | `dns_lookup` | low | 是 | `host` | A/AAAA 或 PTR 查询 |
 | `port_scan` | high | 是 | `host` | 有界 TCP connect 扫描 |
 | `tls_probe` | medium | 是 | `host` | TLS 握手与证书信息 |
-| `web_probe` | medium | 是 | `base_url` | 小字典路径探测 |
+| `web_probe` | medium | 是 | `base_url` | 小字典路径探测；软 404 基线 + robots/sitemap/HTML 端点候选入库 |
 | `web_search` | low | — | `query` | 外部研究搜索（非目标流量） |
+| `import_scan` | medium | — | `source` | 解析 nmap/-oX、nuclei/-jsonl、ffuf JSON 落库资产/发现；无网络流量 |
 | `add_fact` | low | — | `title`, `body` | 黑板写入 fact |
 | `add_finding` | medium | — | `title`, `severity`, `body` | 黑板写入 finding + 证据 |
 | `add_asset` | low | — | `kind`, `value` | 资产图 upsert |
@@ -124,13 +125,19 @@ session_close(s_ab12cd34ef)
 所有网络工具都遵循同一顺序：**scope 授权 → 每主机限速 → 超时控制 → 截断输出 → 记录证据**。
 `scope.max_rps` 是每主机令牌桶；`port_scan` 的并发上限为 32。
 
-### `http_request(url, method?, headers?, body?, timeout?, max_bytes?)`
+### `http_request(url, method?, headers?, body?, timeout?, max_bytes?, session?, follow_redirects?)`
 
 - 仅 `http/https`；
 - 返回 `status`、选定响应头（敏感头脱敏）、body 摘要、长度、耗时；
 - 保存请求/响应证据（可被 finding 引用）；
 - `method` 默认 GET；支持 POST/PUT/PATCH/DELETE 等；
-- 不跟随任意协议跳转；重定向由调用方决定是否继续请求（新 URL 仍需 scope）。
+- `session="name"`：命名内存 CookieJar，登录后跨请求保持会话；`Set-Cookie` 的**值**在
+  输出与证据中始终为 `[REDACTED]`，Cookie 名与 `HttpOnly/Secure/SameSite/Path` 属性保留；
+  `WWW-Authenticate` 保留 scheme 与 realm（去掉 challenge 参数）。两个不同 `session`
+  可做越权/IDOR 对比测试；会话随 run 结束清空，明文凭据不进入模型上下文与落盘日志；
+- `follow_redirects=false`：返回首跳 3xx 的原始状态与响应头；
+- 重定向逐跳 scope 校验；**下一跳越界时优雅截停**——返回 30x 状态、refused `Location`
+  与证据文件（开放重定向证据），而不是整个调用变失败。跨域跳转永不携带 Cookie/Authorization。
 
 示例：
 
@@ -162,6 +169,11 @@ session_close(s_ab12cd34ef)
 - 对少量常见路径（`/`、`robots.txt`、`sitemap.xml`、`.well-known/security.txt` 等）
   发 GET，返回状态码、长度、Content-Type；
 - 路径列表可由 `paths` 覆盖；每个请求仍需 scope 授权与限速；
+- 每次调用额外探测一个随机路径做**软 404 基线**，与基线状态/长度一致的响应标记
+  `soft404_suspect`（SPA/自定义 404 全 200 的应用不再淹没资产图）；
+- 解析 `robots.txt`（Disallow/Allow）、`sitemap.xml`（`<loc>`）与 HTML 的
+  href/src/action，**同源**候选入库为 `endpoint` 资产（去重、上限 25），并出现在
+  返回的 `candidates` 里供 planner 直接派发意图；
 - 不是目录爆破器：字典很小，避免把演示变成噪声。
 
 ### `web_search(query, limit?, timeout?)`
@@ -169,6 +181,16 @@ session_close(s_ab12cd34ef)
 - 查询 DuckDuckGo HTML 端点，返回 title/url/snippet；
 - **不是目标流量**：用于外部知识检索，不需要 scope；
 - 失败时优雅降级（返回错误结果，不重试轰炸）。
+
+### `import_scan(source, path? | text?)`
+
+- 解析三种扫描器输出并落库：`nmap`（`-oX` XML）、`nuclei`（`-jsonl`）、`ffuf`（`-of json`）；
+- `nmap` → host/endpoint 资产 + 一条摘要 fact；`nuclei` → finding（`confidence=low`，
+  `meta.source=import:nuclei`，验证后才可提升）+ host 资产；`ffuf` → endpoint 资产（去重）；
+- `path` 必须在 engagement workdir 内（拒绝穿越），`text` 直接内联；二选一；
+- **零网络流量**：扫描器（如沙箱容器内的 nmap/nuclei/ffuf）由 `terminal_exec` 单独运行，
+  本工具只负责把结构化结果回流入黑板，省 token 且 planner 可见；
+- 单次导入资产上限 200、finding 上限 50，超出部分计入 `skipped`。
 
 ## 黑板与资产
 

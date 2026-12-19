@@ -3,6 +3,55 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.6.0] — 2026-12-19
+
+### Added
+
+- **`ad_scan` LDAP and Kerberos modules (tool catalog 29 → 31)**: the
+  `ad_scan` tool now supports `module = "ldap"` (ldapsearch with anonymous
+  bind, LDIF parsing into user/service assets) and `module = "kerberos"`
+  (KDC port 88 probe, reachable/closed result). Both use the same
+  per-address CIDR authorization as the SMB module.
+- **`import_impacket` tool**: ingests impacket tool output into the asset
+  graph — secretsdump (NTLM hashes → credential assets, values REDACTED,
+  never stored or logged) and getuserspns (SPNs → service/user assets).
+  Zero network traffic, same workdir-jail as import_scan.
+- **`credential_test` tool (opt-in, critical risk)**: tests a credential
+  against ssh/smb/ldap/ftp on authorized hosts. Requires BOTH
+  `safety.credential_testing = true` AND `safety.approval = "ask"` to
+  activate. Per-host lockout counters (max 5 failures); CIDR per-address
+  fail-closed (max /28); password never on the command line.
+- **Attack chain composition in reports**: a new `## 6. Attack Chain
+  Composition` section composes multi-hop chains from finding→asset
+  anchors and intent lineage, rendered as `asset1 → finding1 → asset2 →
+  finding2 → …` narratives (trilingual).
+- **Blackboard tiered compaction**: facts anchored to assets or producing
+  findings rank FIRST in the context; unanchored older facts are
+  compressed into a single summary line. Long-running engagements no
+  longer lose their investment trail to the flat 24-fact cap.
+- **Prompt injection markers (phase 1, `safety.injection_markers`)**:
+  heuristic detection of instruction-override, identity-rewrite,
+  remote-execution-embedded and role-hijack patterns in tool OUTPUT
+  creates a caution fact reminding the planner the content is untrusted
+  data. Detection only — the planner's system prompt already mandates
+  treating output as data; this adds a visible reminder.
+
+### Changed
+
+- `safety.credential_testing` (default `false`) and `safety.injection_markers`
+  (default `true`) added to the config allowlist.
+- Report section 5 (attack path narrative) is followed by section 6
+  (attack chain composition); the existing mermaid/SVG graph is unchanged.
+
+### Security
+
+- **`credential_test` is deliberately hard to use accidentally**: three
+  gates (config flag + approval mode + per-host lockout), fail-closed
+  scope expansion, and `risk = "critical"` means the approval gate fires
+  on EVERY call even after the config opt-in.
+
+- Test count: 453 (was 435).
+
 ## [0.5.1] — 2026-12-19
 
 ### Security

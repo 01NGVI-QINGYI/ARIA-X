@@ -22,7 +22,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.6.0-orange">
 </p>
 
 ---
@@ -54,7 +54,7 @@ flowchart LR
     subgraph CORE["ARIA-X コア層"]
         ST["統合状態層<br/>store/ (SQLite)<br/>15 表 WAL 永続化<br/>探索・資産グラフ"]
         OR["統合制御層<br/>engine/ ループ<br/>4次元予算と Todo<br/>排他ロックと再開"]
-        EX["制御実行層<br/>agents · tools · llm<br/>29 ツールと隔離<br/>Scope + DNS 固定"]
+        EX["制御実行層<br/>agents · tools · llm<br/>31 ツールと隔離<br/>Scope + DNS 固定"]
     end
 
     OUT["再現可能な成果物<br/>report · server · web<br/>証拠付きレポート<br/>監査 + SSE 画面"]
@@ -69,12 +69,12 @@ flowchart LR
     EX --> OUT
 ```
 
-## 主な機能（v0.5.1）
+## 主な機能（v0.6.0）
 
 - **デュアルグラフによる状態管理**：探索ノード・エッジと資産・アンカーを SQLite に保存し、事実・仮説・発見事項を追跡します。
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
 - **役割別マルチエージェント構成**：Planner、Bootstrap、Worker、Reporter と、`researcher` / `coder` / `adviser` / `memorist` の専門エージェントを分離します。
-- **29 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
+- **31 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
 - **スキャン取り込み（v0.4.0）**：`import_scan` は nmap / nuclei / ffuf の構造化出力を資産・低信頼度の発見・要約ファクトとして取り込みます。スキャン自体はサンドボックス内の成熟ツールが担い、このツール自体はネットワーク通信を行いません。
 - **ステートフル HTTP セッション（v0.4.0）**：`http_request` は名前付き Cookie セッション（値は終始マスク、二アカウントの権限差分テスト）、`follow_redirects` の初ホップ制御、スコープ外リダイレクトの証拠保全に対応します。
 - **対話型 PTY セッション（v0.1.1 で追加）**：`session_open`、`session_send`、`session_read`、`session_close`、`session_list` により、対話が必要なターミナルプログラムを隔離されたローカル実験環境で扱えます。セッションの開始と入力送信は高リスク操作であり、Scope・コマンドポリシー・承認ゲートの対象です。同時セッション数は実行ごとに最大 4 件で、アイドル時の清掃処理も備えます。
@@ -204,7 +204,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 構成、状態モデル、API |
 | [docs/FUSION.md](docs/FUSION.md) | 参考プロジェクトとの対応関係 |
-| [docs/TOOLS.md](docs/TOOLS.md) | 29 ツールの仕様とリスク |
+| [docs/TOOLS.md](docs/TOOLS.md) | 31 ツールの仕様とリスク |
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
@@ -217,5 +217,5 @@ ARIA-X は **AGPL-3.0-or-later** で公開されています。詳細は [LICENS
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.5.1 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
+  <sub>ARIA-X v0.6.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
 </p>

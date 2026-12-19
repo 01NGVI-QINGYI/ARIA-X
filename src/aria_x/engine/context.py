@@ -111,17 +111,32 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
             parts.append(f"- {first_line(str(item), 300)}")
     parts.append("")
 
-    # -- facts (oldest first, capped to the most recent when large) ----------
+    # -- facts (tiered: all findings, then linked facts, then recent) -------
+    # v0.6.0: instead of a flat cap, prioritize facts that are part of the
+    # active investigation (anchored to assets or producing findings) and
+    # compress the remainder into a single "older observations" summary.
     parts.append(f"## FACTS ({len(facts)})")
-    selected_facts = facts[-_MAX_FACTS:]
+    # Tier 1: facts anchored to assets or with downstream findings (keep all)
+    anchored_fact_ids: set[str] = set()
+    try:
+        for row in store.list_anchors(project_id):
+            anchored_fact_ids.add(str(row.get("node_id")))
+    except Exception:
+        pass
+    tier1 = [f for f in facts if f.id in anchored_fact_ids]
+    tier2 = [f for f in facts if f.id not in anchored_fact_ids]
+    selected_facts = tier1 + tier2[-max(0, _MAX_FACTS - len(tier1)):]
     if not selected_facts:
         parts.append("(none)")
+    compressed = len(facts) - len(selected_facts)
     for node in selected_facts:
         line = f"- {node.id} {first_line(node.title, 140)}"
         body = first_line(node.body, _MAX_BODY_CHARS)
         if body and body.lower() != node.title.lower():
             line += f" :: {body}"
         parts.append(line)
+    if compressed > 0:
+        parts.append(f"…[+{compressed} older fact(s) compressed — anchored/linked facts shown first]")
     parts.append("")
 
     # -- findings (severity, then recency) -----------------------------------

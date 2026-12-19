@@ -25,8 +25,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-435%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
+  <img alt="tests" src="https://img.shields.io/badge/tests-453%20passing-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.6.0-orange">
 </p>
 
 ---
@@ -61,7 +61,7 @@ flowchart LR
     subgraph CORE["ARIA-X 核心层"]
         ST["统一状态层<br/>store/ (SQLite)<br/>15 表 WAL 持久化<br/>探索图与资产图"]
         OR["统一编排层<br/>engine/ 主循环<br/>四维预算与 Todo<br/>跨进程锁与续跑"]
-        EX["受控执行层<br/>agents · tools · llm<br/>29 工具与沙箱<br/>Scope 与 DNS 钉扎"]
+        EX["受控执行层<br/>agents · tools · llm<br/>31 工具与沙箱<br/>Scope 与 DNS 钉扎"]
     end
 
     OUT["可复现输出<br/>report · server · web<br/>证据链报告与审计<br/>本地 SSE 控制台"]
@@ -264,7 +264,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 | `aria-x run --resume [RUN_ID]` | 断点续跑（崩溃/预算耗尽/人工取消后继续，保留 run id 与已花预算） |
 | `aria-x serve` | 启动本地 Web 控制台（默认绑定 `127.0.0.1:8787`） |
 | `aria-x doctor [--llm]` | 检查 Python 版本、配置、目录、工具、引擎、沙箱及模型连通性 |
-| `aria-x tools [--json]` | 列出全部 29 个内置工具的名称、风险等级与 Scope 要求 |
+| `aria-x tools [--json]` | 列出全部 31 个内置工具的名称、风险等级与 Scope 要求 |
 | `aria-x projects / graph / report / export` | 查询项目列表、状态图摘要、报告路径（支持 `report <run_id>` 与 `report --project-id <project_id>`，旧归档兼容见 [CHANGELOG.md](CHANGELOG.md)）或导出完整 JSON |
 
 - **全局参数**：`-c/--config <path>`（可置于子命令前或后）、`--version`。
@@ -349,7 +349,7 @@ retry_failed_tasks = 1
 
 ---
 
-## 内置工具目录（29 个）
+## 内置工具目录（31 个）
 
 | 类别 | 工具名称 | 风险与安全约束 |
 | :--- | :--- | :--- |
@@ -401,7 +401,7 @@ ARIA-X 将目标范围控制、风险操作审批和运行审计融入工具执�
 ### 2. 当前版本的设计定位
 - **模型推理与证据相结合**：模型负责提出探索方向，工具输出与记录的证据支撑发现；复杂结论仍需研究者核验。
 - **分层执行控制**：`CommandPolicy` 提供启发式命令过滤；进程级隔离可使用 Docker 后端（示例配置与 `aria-x init` 模板预设 `network = "none"`，程序内置默认值为 `bridge`）。命令过滤本身不等于操作系统沙箱。
-- **专注本地研究**：SQLite WAL 适用于单机实验和小规模协作；分布式集群调度不属于 v0.5.1 的实现范围。
+- **专注本地研究**：SQLite WAL 适用于单机实验和小规模协作；分布式集群调度不属于 v0.6.0 的实现范围。
 - **面向验证的工具集**：内置工具聚焦受控验证、状态管理与报告，不打包独立漏洞利用载荷或第三方扫描器。
 - **明确的演进方向**：专用 Prompt Injection 分类器尚未实现；中断或预算耗尽的运行可用 `aria-x run --resume` 继续，相关计划见 [开发路线图](docs/ROADMAP.md)。
 
@@ -437,13 +437,13 @@ ARIA-X 将目标范围控制、风险操作审批和运行审计融入工具执�
 ### Docker 运行
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.5.1 .
+docker build -f docker/Dockerfile -t aria-x:0.6.0 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 \
   --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
-  aria-x:0.5.1
+  aria-x:0.6.0
 ```
 
 容器镜像仅包含 ARIA-X 标准库核心代码，不打包任何第三方扫描器。使用 `docker/docker-compose.yml` 启动时，必须显式设置非空环境变量 `ARIA_X_AUTH_TOKEN`（未设置或为空将拒绝启动）。详细部署说明见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
@@ -451,7 +451,7 @@ docker run --rm -p 127.0.0.1:8787:8787 \
 ### 测试与离线验证门
 
 ```bash
-bash scripts/verify.sh          # 运行全部 435 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 453 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试
 bash scripts/dev.sh doctor      # 运行环境自检
 ```
@@ -472,13 +472,13 @@ ARIA-X/
 │   ├── store/                 # SQLite 15 表 Schema 与数据访问层
 │   ├── engine/                # 预算护栏、调度器、上下文构建与编排主循环
 │   ├── agents/                # Agent 循环、角色边界、提示词契约与 Worker 实现
-│   ├── tools/                 # 29 个内置工具、Scope 白名单、沙箱与审批门
+│   ├── tools/                 # 31 个内置工具、Scope 白名单、沙箱与审批门
 │   ├── llm/                   # 多模型 Provider、路由器、Mock/Scenario 替身与 JSON 修复
 │   ├── memory/                # 零依赖 TF-IDF 检索（支持中英日分词）
 │   ├── report/                # Markdown / HTML / findings.json 报告渲染器
 │   ├── server/                # ThreadingHTTPServer REST API 与 SSE 服务端
 │   └── web/                   # 零 CDN 本地控制台前端（HTML/CSS/JS）
-├── tests/                     # 435 个单元与集成测试
+├── tests/                     # 453 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图
@@ -488,7 +488,7 @@ ARIA-X/
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块职责、数据流、SQLite 表结构、HTTP API 与事件列表 |
 | [docs/FUSION.md](docs/FUSION.md) | 与 ARTEX / Cairn / PentAGI 的逐项架构映射与工程取舍 |
-| [docs/TOOLS.md](docs/TOOLS.md) | 29 个内置工具的参数定义、风险分级与 Scope 校验行为 |
+| [docs/TOOLS.md](docs/TOOLS.md) | 31 个内置工具的参数定义、风险分级与 Scope 校验行为 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 技术防护机制、威胁模型、敏感信息脱敏与安全漏洞披露流程 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 本地与容器化部署、模型接入、沙箱配置与常见排障 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 当前实现、开发计划与版本范围 |
@@ -516,7 +516,7 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 本项目的**架构收敛、代码实现、单元测试、离线验证脚本及三语文档**在 **DeepSeek Harness**（模型：DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）的辅助下完成；多轮独立只读代码复核由 **Antigravity（gemini-4-neon）** 执行：
 - 将三套异构技术栈（Go / Python / Go+TS）的核心概念抽象为统一的 Python 状态机与 SQLite 数据模型；
 - 实现并重构编排引擎、工具注册表、LLM 路由、HTTP API 与本地 Web 控制台；
-- 编写 435 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
+- 编写 453 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
 
 架构取舍、安全边界与最终代码均由项目维护者审阅把关。
 
@@ -554,5 +554,5 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.5.1 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
+  <sub>ARIA-X v0.6.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
 </p>

@@ -130,6 +130,11 @@ class SafetyConfig:
     # (never in tool inputs) create one fact + one hint per evidence; values
     # are never copied into the fact/hint text or the event log.
     loot_hints: bool = True
+    # v0.6.0: opt-in credential testing — requires BOTH this flag AND
+    # safety.approval = "ask" to activate; per-host lockout counters.
+    credential_testing: bool = False
+    # v0.6.0: flag prompt-injection indicators in tool output as caution facts.
+    injection_markers: bool = True
     note: str = ""
 
 
@@ -343,6 +348,8 @@ class AriaXConfig:
                 "allow_public_targets": bool(self.safety.allow_public_targets),
                 "max_command_seconds": self.safety.max_command_seconds,
                 "loot_hints": bool(self.safety.loot_hints),
+                "credential_testing": bool(self.safety.credential_testing),
+                "injection_markers": bool(self.safety.injection_markers),
             },
             "server": {
                 "host": str(self.server.host),

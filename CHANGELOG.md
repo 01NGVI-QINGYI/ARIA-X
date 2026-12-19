@@ -52,10 +52,43 @@ change, but persisted schema changes will include a migration note.
 - **Scope bypass fixed by design**: the `10.0.0.0/24`-style CIDR heuristic gap in
   terminal-based scanning is closed for AD enumeration by wrapper-level, per-address
   authorization before any command is built.
+- **`ad_scan` injection defense (review fix)**: every host must be a literal IP or a
+  strict RFC-1123 DNS hostname — shell metacharacters, whitespace and leading `-`
+  option injection are refused fail-closed BEFORE any scope work or command
+  construction (a wildcard scope may authorize a name that is still refused here);
+  command lines `shlex.quote` every host as defense in depth.
 - Loot pipeline values never persist: facts/hints carry kind + hash + evidence
   pointer only; the redaction pipeline applies unchanged.
 
-- Test count: 400 (was 378).
+### Fixed
+
+- **`ad_scan` invalid CIDR fails the whole call (review fix)**: a malformed CIDR
+  in a mixed host list used to be silently swallowed, scanning the hosts that
+  parsed fine; it now refuses with the culprit named and zero execution. An
+  in-scope but oversize range reports the real reason (`too many hosts … split
+  the range`) instead of a misleading scope refusal.
+- **Coverage granularity per asset kind (review fix)**: a bare-host probe no
+  longer marks every URL/port endpoint on that host as covered — a single
+  request to `http://h/` used to hide `http://h/admin` and `h:3306` forever.
+  URL endpoints match only the same URL (query/trailing slash stripped);
+  `host:port` endpoints match that exact endpoint; bare-host matching applies
+  only to `host`/`ip`/`subdomain`/`root_domain` assets. `probe_coverage`
+  filters to probe-class actions (file reads/imports no longer count) and
+  splits comma-joined `ad_scan` audit targets per address.
+- **Operator hints render FIRST and survive the character cap (review fix)**:
+  `## HINTS` moved before `## FACTS` so the hard 12000-character clip can never
+  drop an operator instruction — under a full blackboard the hints section
+  (and the operator's steering) used to be truncated away entirely while the
+  orchestrator still consumed the hints as seen.
+- **Loot self-trigger is per value, not per call (review fix)**: a request
+  authenticated with one credential whose response leaks a DIFFERENT
+  credential now records the new one; only the credential value actually
+  present in the tool arguments is treated as already-known.
+- Packaging manifest test parses `SHA256SUMS.txt` into an exact path set
+  (no substring match, no `.github/` exemption); sdist runs without `.git`
+  skip cleanly.
+
+- Test count: 406 (was 378).
 
 ## [0.4.1] — 2026-12-07
 

@@ -73,33 +73,88 @@ class CoverageViewTests(V05TestCase):
                          target="10.10.0.5")
         self.store.audit(self.project.id, "http_request", "http_request", "allowed",
                          target="http://10.10.0.5:8080/admin")
+        # Non-probe actions and comma-joined ad_scan targets:
+        self.store.audit(self.project.id, "file_read", "file_read", "completed",
+                         target="/etc/hosts")
+        self.store.audit(self.project.id, "ad_scan", "ad_scan", "completed",
+                         target="10.10.0.7,10.10.0.9")
         coverage = self.store.probe_coverage(self.project.id)
         self.assertEqual(coverage["10.10.0.5"], {"port_scan": 1})
         self.assertEqual(coverage["http://10.10.0.5:8080/admin"],
                          {"http_request": 1})
+        # Comma-joined targets are split into individual addresses.
+        self.assertEqual(coverage["10.10.0.7"], {"ad_scan": 1})
+        self.assertEqual(coverage["10.10.0.9"], {"ad_scan": 1})
+        # Non-network actions never mark a target as probed.
+        self.assertNotIn("/etc/hosts", coverage)
 
     def test_context_lists_never_probed_assets_only(self):
+        # Per-kind granularity: a bare-host probe covers only host-kind
+        # assets; an ip:port endpoint needs a host:port or URL audit.
+        self.store.upsert_asset(self.project.id, "host", "10.10.0.5")
         self.store.upsert_asset(self.project.id, "endpoint", "10.10.0.5:445")
         self.store.upsert_asset(self.project.id, "endpoint", "http://10.10.0.5:8080/admin")
         self.store.upsert_asset(self.project.id, "endpoint", "10.10.0.6:445")
         self.store.audit(self.project.id, "port_scan", "port_scan", "completed",
                          target="10.10.0.5")
+        self.store.audit(self.project.id, "tls_probe", "tls_probe", "completed",
+                         target="10.10.0.5:445")
         self.store.audit(self.project.id, "http_request", "http_request", "allowed",
                          target="http://10.10.0.5:8080/admin")
         rendered = render_context(self.store, self.project.id, goal="Assess", max_chars=12000)
-        self.assertIn("## COVERAGE (1 unprobed / 3 assets)", rendered)
+        self.assertIn("## COVERAGE (1 unprobed / 4 assets)", rendered)
         self.assertIn("10.10.0.6:445 — no probe on record yet", rendered)
-        self.assertNotIn("10.10.0.5:445 — no probe", rendered)
-        # URL-valued endpoint covered via host:port normalization.
-        self.assertNotIn("10.10.0.5:8080/admin", rendered.split("## COVERAGE")[1].split("## HINTS")[0])
+        coverage_section = rendered.split("## COVERAGE")[1].split("## OPEN INTENTS")[0]
+        self.assertNotIn("10.10.0.5:445", coverage_section)  # tls host:port audit covers it
+        self.assertNotIn("8080/admin", coverage_section)     # exact URL audit covers it
+        self.assertNotIn("- 10.10.0.5 ", coverage_section)  # bare host covered by port_scan
 
     def test_context_coverage_all_probed_message(self):
         self.store.upsert_asset(self.project.id, "endpoint", "10.10.0.5:445")
-        self.store.audit(self.project.id, "port_scan", "port_scan", "completed",
-                         target="10.10.0.5")
+        self.store.audit(self.project.id, "tls_probe", "tls_probe", "completed",
+                         target="10.10.0.5:445")
         rendered = render_context(self.store, self.project.id, goal="Assess", max_chars=12000)
         self.assertIn("## COVERAGE (0 unprobed / 1 assets)", rendered)
         self.assertIn("(every recorded asset has at least one probe attempt)", rendered)
+
+    def test_single_root_probe_does_not_hide_sibling_endpoints(self):
+        """Review fix #3 regression: probing http://10.10.0.5/ must NOT mark
+        /admin or the 3306 endpoint on the same host as covered."""
+        for value in ("http://10.10.0.5/", "http://10.10.0.5/admin",
+                     "http://10.10.0.5/api/secret", "10.10.0.5:3306"):
+            self.store.upsert_asset(self.project.id, "endpoint", value)
+        self.store.audit(self.project.id, "http_request", "http_request", "allowed",
+                         target="http://10.10.0.5/")
+        rendered = render_context(self.store, self.project.id, goal="Assess", max_chars=12000)
+        coverage_section = rendered.split("## COVERAGE")[1].split("## OPEN INTENTS")[0]
+        self.assertIn("3 unprobed / 4 assets", rendered)
+        self.assertIn("http://10.10.0.5/admin", coverage_section)
+        self.assertIn("http://10.10.0.5/api/secret", coverage_section)
+        self.assertIn("10.10.0.5:3306", coverage_section)
+        self.assertNotIn("http://10.10.0.5/ — no probe", coverage_section)
+
+    def test_operator_hint_survives_full_blackboard_truncation(self):
+        """Review fix #4 regression: with every section at its cap, the
+        operator hint must still be present in the clipped context."""
+        for index in range(30):
+            self.store.add_node(Node.new(self.project.id, "fact",
+                                         f"Fact {index}", "x" * 120))
+        for index in range(24):
+            self.store.add_node(Node.new(self.project.id, "finding",
+                                         f"Finding {index}", "body", status="done",
+                                         meta={"severity": "high"}))
+        for index in range(16):
+            self.store.upsert_asset(self.project.id, "endpoint",
+                                     f"http://10.10.0.{index + 1}/app")
+        self.store.add_node(Node.new(self.project.id, "hint", "Focus on TLS",
+                                     "operator says: check 443", status="open",
+                                     meta={"source": "human"}))
+        rendered = render_context(self.store, self.project.id, goal="Assess",
+                                  max_chars=12000)
+        self.assertIn("## HINTS", rendered)
+        # Hints render body-first (title as fallback); the operator's
+        # instruction content must survive the 12000-char clip.
+        self.assertIn("check 443", rendered)
 
     def test_operator_hints_rank_before_loot_hints(self):
         self.store.add_node(Node.new(self.project.id, "hint", "Loot hint", "loot body",
@@ -176,6 +231,44 @@ class AdScanTests(V05TestCase):
         # the per-call cap refuses it before any scope or execution.
         self.assertIn("too many hosts", result.error)
 
+    def test_shell_injection_under_wildcard_scope_is_refused(self):
+        """Review fix #1 regression: a host string carrying shell metacharacters
+        passes a '*.zone' wildcard scope but must still be refused BEFORE any
+        command is built (injection defense, fail-closed)."""
+        from aria_x.config import ScopeConfig as _SC
+        from aria_x.tools.scope import Scope as _Scope
+        self.config.scope = _SC(authorized=True, targets=["*.evil.test"],
+                                 allow_loopback=True, allow_private=True, max_rps=1000.0)
+        self.ctx.scope = _Scope(self.config.scope)
+        for hostile in ("a;id;b.evil.test", "-u.evil.test", "x$(id).evil.test",
+                        "sp ace.evil.test", "a|b.evil.test"):
+            result = self.run_tool("ad_scan", hosts=[hostile])
+            self.assertFalse(result.ok, hostile)
+            self.assertIn("injection defense", result.error)
+        self.assertEqual(self.sandbox.calls, [])
+
+    def test_invalid_cidr_fails_whole_call_not_partial(self):
+        """Review fix #2 regression: an invalid CIDR in a mixed list must fail
+        the ENTIRE call — never silently scan the hosts that parsed fine."""
+        result = self.run_tool("ad_scan", hosts=["10.10.0.1", "not-a-cidr/99"])
+        self.assertFalse(result.ok)
+        self.assertIn("invalid CIDR", result.error)
+        self.assertEqual(self.sandbox.calls, [])
+
+    def test_oversize_in_scope_range_reports_too_many_hosts(self):
+        """Review fix #2 regression: an in-scope but huge range reports the
+        real reason (too many hosts), not a scope refusal."""
+        from aria_x.config import ScopeConfig as _SC
+        from aria_x.tools.scope import Scope as _Scope
+        self.config.scope = _SC(authorized=True, targets=["10.10.0.0/28", "10.0.0.0/8"],
+                                 allow_loopback=True, allow_private=True, max_rps=1000.0)
+        self.ctx.scope = _Scope(self.config.scope)
+        result = self.run_tool("ad_scan", hosts="10.0.0.0/24")
+        self.assertFalse(result.ok)
+        self.assertIn("too many hosts", result.error)
+        self.assertIn("split the range", result.error)
+        self.assertEqual(self.sandbox.calls, [])
+
     def test_ad_scan_requires_scope(self):
         spec = self.registry.get("ad_scan").spec
         self.assertTrue(spec.requires_scope)
@@ -207,7 +300,7 @@ class LootPipelineTests(V05TestCase):
         loot_facts = [n for n in self.store.list_nodes(self.project.id, kind="fact")
                       if n.meta.get("source") == "loot"]
         self.assertEqual(len(loot_facts), 1)
-        # Different kind in the SAME text hash: still recorded.
+        # A DIFFERENT evidence (new text) adds a new record.
         loot_scan(self.ctx, "terminal_exec", {"command": "cat g"},
                   self._result("Bearer " + "b" * 24))
         loot_facts = [n for n in self.store.list_nodes(self.project.id, kind="fact")
@@ -224,6 +317,19 @@ class LootPipelineTests(V05TestCase):
         loot_facts = [n for n in self.store.list_nodes(self.project.id, kind="fact")
                       if n.meta.get("source") == "loot"]
         self.assertEqual(loot_facts, [])
+
+    def test_authenticated_response_with_new_credential_is_recorded(self):
+        """Review suggestion #1: a request AUTHENTICATED with one credential
+        (in args) whose response leaks a DIFFERENT credential must record the
+        new one — only the value actually present in args is self-trigger."""
+        args = {"url": "http://127.0.0.1/api", "method": "GET",
+                "headers": {"Authorization": "Bearer " + "f" * 24}}
+        text = ("profile for user; env dump: " + "AKIA" + "1234567890ABCDEF")
+        loot_scan(self.ctx, "http_request", args, self._result(text))
+        loot_facts = [n for n in self.store.list_nodes(self.project.id, kind="fact")
+                      if n.meta.get("source") == "loot"]
+        self.assertEqual(len(loot_facts), 1)
+        self.assertEqual(loot_facts[0].meta.get("loot_kind"), "aws_key")
 
     def test_non_lootable_tool_never_scans(self):
         loot_scan(self.ctx, "add_fact", {"body": "sk-" + "d" * 20},

@@ -106,14 +106,19 @@ class PackagingConsistencyTests(unittest.TestCase):
 
     def test_checksum_manifest_covers_tracked_files(self):
         """Anything tracked but missing from SHA256SUMS.txt is exactly the
-        v0.4.0-class miss (manifest regenerated before staging)."""
+        v0.4.0-class miss (manifest regenerated before staging). Parsed as an
+        exact path set — a substring check could be satisfied by unrelated
+        longer paths. No exemption: CI workflow files are part of the tree.
+        """
         import subprocess
+        if not (ROOT / ".git").exists():
+            self.skipTest("not a git checkout (sdist run)")
         manifest = self._read("SHA256SUMS.txt")
+        hashed = {line.split()[1][2:] for line in manifest.splitlines()
+                  if line.strip() and line.split()[1].startswith("./")}
         tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True,
                                  text=True, check=True).stdout.split()
-        missing = [f for f in tracked
-                   if f != "SHA256SUMS.txt" and f"./{f}" not in manifest
-                   and not f.startswith(".github/")]
+        missing = [f for f in tracked if f != "SHA256SUMS.txt" and f not in hashed]
         self.assertEqual(missing, [], f"files missing from SHA256SUMS.txt: {missing}")
 
 

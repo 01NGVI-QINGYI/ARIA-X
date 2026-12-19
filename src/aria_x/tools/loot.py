@@ -42,13 +42,24 @@ LOOTABLE_TOOLS: frozenset[str] = frozenset({
 _MAX_LOOT_HINTS = 16  # total per project; stops pathological flood
 
 
+def loot_matches(text: str) -> dict[str, list[str]]:
+    """Distinct loot kinds in *text* mapped to the actual matched values.
+
+    High precision: loose "password=" strings never match. The matched VALUE
+    (never written anywhere) is what drives the self-trigger comparison.
+    """
+    found: dict[str, list[str]] = {}
+    for pattern, kind in LOOT_PATTERNS:
+        for match in pattern.finditer(text or ""):
+            value = match.group(1) if match.groups() else match.group(0)
+            if kind not in found or value not in found[kind]:
+                found.setdefault(kind, []).append(value)
+    return found
+
+
 def loot_kinds(text: str) -> list[str]:
     """Return the distinct loot kinds present in *text* (high precision)."""
-    found: list[str] = []
-    for pattern, kind in LOOT_PATTERNS:
-        if pattern.search(text or ""):
-            found.append(kind)
-    return found
+    return list(loot_matches(text))
 
 
 def loot_scan(ctx: Any, tool_name: str, args: dict[str, Any], result: Any) -> None:
@@ -68,19 +79,23 @@ def _loot_scan_inner(ctx: Any, tool_name: str, args: dict[str, Any], result: Any
     text = str(getattr(result, "text", "") or "")
     if not text:
         return
-    # Self-trigger guard: if the tool's own INPUT carried credential-like data,
-    # the model is actively testing that credential — its echoed result is not
-    # a fresh discovery.
+    # Self-trigger guard, PER VALUE (not per call): the model may be actively
+    # testing a credential in the tool arguments (a login request carrying a
+    # Bearer token). Only loot kinds whose matched VALUE already appears in
+    # the arguments are skipped — a DIFFERENT credential found in the
+    # authenticated response is a genuine fresh discovery and is recorded.
     try:
         args_text = json_dumps(args or {}, ensure_ascii=False)
     except Exception:
         args_text = ""
-    if loot_kinds(args_text):
-        return
+    args_values = loot_matches(args_text)
 
-    kinds = loot_kinds(text)
-    if not kinds:
+    fresh = {kind: [value for value in values if value not in args_values.get(kind, [])]
+             for kind, values in loot_matches(text).items()}
+    fresh = {kind: values for kind, values in fresh.items() if values}
+    if not fresh:
         return
+    kinds = list(fresh)
 
     content_hash = sha256_text(text)[:16]
     existing = {str(n.meta.get("loot_hash")) for n in
@@ -96,23 +111,22 @@ def _loot_scan_inner(ctx: Any, tool_name: str, args: dict[str, Any], result: Any
     artifacts = getattr(result, "artifacts", None) or []
     if artifacts:
         evidence = str(artifacts[0])
-    new_kinds = [k for k in kinds if content_hash not in existing]
-    if not new_kinds:
-        return  # same evidence already recorded
+    if content_hash in existing:
+        return  # same evidence already recorded (dedup per content hash)
 
     title = truncate(f"Credential-like data observed via {tool_name}", 120)
-    body = (f"Automated loot detection matched {', '.join(new_kinds)} pattern(s) in the "
+    body = (f"Automated loot detection matched {', '.join(kinds)} pattern(s) in the "
             f"{tool_name} output (content hash {content_hash}). "
             f"{'Evidence file: ' + evidence if evidence else 'Value retained only in the tool result; not copied here.'} "
             f"Source: loot pipeline. Decide whether to verify relevance in scope.")
     ctx.store.add_node(Node.new(ctx.project.id, "fact", title, body, status="open",
-                                meta={"source": "loot", "loot_kind": ",".join(new_kinds),
+                                meta={"source": "loot", "loot_kind": ",".join(kinds),
                                       "loot_hash": content_hash, "loot_tool": tool_name}))
     hint = Node.new(
         ctx.project.id, "hint",
-        truncate(f"Verify the {', '.join(new_kinds)} match found via {tool_name}", 120),
+        truncate(f"Verify the {', '.join(kinds)} match found via {tool_name}", 120),
         (f"An automated loot hint: {tool_name} returned data matching high-precision "
-         f"credential patterns ({', '.join(new_kinds)}). If it is relevant, plan an "
+         f"credential patterns ({', '.join(kinds)}). If it is relevant, plan an "
          f"in-scope verification; ignore it otherwise."),
         status="open", meta={"source": "loot", "loot_hash": content_hash})
     ctx.store.add_node(hint)

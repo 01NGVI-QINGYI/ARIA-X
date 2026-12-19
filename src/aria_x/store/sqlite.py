@@ -569,12 +569,19 @@ class Store:
                             self._all("SELECT * FROM audit WHERE project_id=? ORDER BY ts DESC LIMIT ?",
                                       (project_id, limit))) if a]
 
-    def probe_coverage(self, project_id: str, *, limit: int = 20000) -> dict[str, dict[str, int]]:
-        """Aggregate probe attempts per target from the audit trail.
+    #: Audit actions that represent an actual network probe of a target.
+    #: Everything else (file reads, imports, external search, approvals...)
+    #: must never mark an asset as "probed".
+    PROBE_ACTIONS: tuple[str, ...] = ("http_request", "dns_lookup", "port_scan",
+                                      "tls_probe", "web_probe", "ad_scan")
 
-        One grouped query (no N+1): rows are actions the network tools audited
-        with a positive decision. Returns ``{target: {action: count}}`` so the
-        context renderer can mark assets that were never touched by any probe.
+    def probe_coverage(self, project_id: str, *, limit: int = 20000) -> dict[str, dict[str, int]]:
+        """Aggregate network-probe attempts per target from the audit trail.
+
+        One grouped query (no N+1): only probe-class actions with a positive
+        decision count. Comma-joined targets (e.g. ad_scan's host lists) are
+        split so each address is individually visible to the renderer.
+        Returns ``{target: {action: count}}``.
         """
         rows = self._all(
             "SELECT action, target, COUNT(*) AS n FROM audit "
@@ -582,8 +589,16 @@ class Store:
             "AND target != '' GROUP BY action, target LIMIT ?",
             (project_id, limit))
         coverage: dict[str, dict[str, int]] = {}
+        actions = set(self.PROBE_ACTIONS)
         for row in rows:
-            coverage.setdefault(str(row["target"]), {})[str(row["action"])] = int(row["n"])
+            action = str(row["action"])
+            if action not in actions:
+                continue
+            target = str(row["target"])
+            for part in ([target] if "," not in target else
+                         [p.strip() for p in target.split(",") if p.strip()]):
+                bucket = coverage.setdefault(part, {})
+                bucket[action] = bucket.get(action, 0) + int(row["n"])
         return coverage
 
     def request_approval(self, project_id: str, run_id: str, task_id: str, tool: str,

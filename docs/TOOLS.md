@@ -36,7 +36,7 @@
 | `web_probe` | medium | 是 | `base_url` | 小字典路径探测；软 404 基线 + robots/sitemap/HTML 端点候选入库 |
 | `web_search` | low | — | `query` | 外部研究搜索（非目标流量） |
 | `import_scan` | medium | — | `source` | 解析 nmap/-oX、nuclei/-jsonl、ffuf JSON 落库资产/发现；无网络流量 |
-| `ad_scan` | high | 是 | `hosts`, `module` | 容器内 netexec SMB 枚举；CIDR 展开逐地址授权（fail-closed）；JSON 回流 host/share/user 资产 |
+| `ad_scan` | high | 是 | `hosts` | 容器内 netexec SMB 枚举；CIDR 展开逐地址授权（fail-closed）；JSON 回流 host/share/user 资产 |
 | `add_fact` | low | — | `title`, `body` | 黑板写入 fact |
 | `add_finding` | medium | — | `title`, `severity`, `body` | 黑板写入 finding + 证据 |
 | `add_asset` | low | — | `kind`, `value` | 资产图 upsert |

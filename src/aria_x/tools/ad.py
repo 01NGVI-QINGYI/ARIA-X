@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
+import shlex
 import time
 from typing import Any
 
@@ -30,12 +32,32 @@ _MAX_SCAN_BYTES = 2_000_000
 _MAX_HOSTS_PER_CALL = 64
 _MODULES = ("smb",)
 
+#: Strict DNS hostname shape (RFC-1123 labels). Anything else — shell
+#: metacharacters, whitespace, leading '-' option injection — is refused.
+_HOSTNAME_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+
+
+def _is_safe_host(host: str) -> bool:
+    """A host is usable in a command line only as a literal IP or a strict
+    DNS hostname. This is injection defense, not scope: a `*.zone` scope may
+    legitimately authorize a name that must STILL be refused here."""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    return bool(_HOSTNAME_RE.fullmatch(host))
+
 
 def _expand_hosts(raw_hosts: Any) -> list[str]:
     """Expand a host list / comma string / CIDR into individual addresses.
 
     Ranges are expanded HERE (not in the shell) so each address can be
-    authorized explicitly — this is the whole point of the tool.
+    authorized explicitly — this is the whole point of the tool. Any invalid
+    CIDR raises ValueError so the caller fails the WHOLE call (never a silent
+    partial execution); an oversize range raises before expansion.
     """
     if isinstance(raw_hosts, str):
         tokens = [t.strip() for t in raw_hosts.split(",") if t.strip()]
@@ -49,15 +71,18 @@ def _expand_hosts(raw_hosts: Any) -> list[str]:
             try:
                 network = ipaddress.ip_network(token, strict=False)
             except ValueError:
-                return out  # unknown range syntax: fail closed downstream
-            if network.num_addresses > 256:
-                out.append(token)  # let require_host refuse the oversize range
-                continue
-            for address in network.hosts() or [network.network_address]:
-                out.append(str(address))
+                raise ValueError(f"invalid CIDR {token!r} (refusing the whole call)") from None
+            if network.num_addresses > _MAX_HOSTS_PER_CALL:
+                raise ValueError(
+                    f"too many hosts: range {token} expands to "
+                    f"{network.num_addresses} (> {_MAX_HOSTS_PER_CALL}); split the range")
+            out.extend(str(address) for address in network.hosts())
         else:
             out.append(token)
-    return out[:_MAX_HOSTS_PER_CALL + 1]
+    if len(out) > _MAX_HOSTS_PER_CALL:
+        raise ValueError(f"too many hosts ({len(out)} > {_MAX_HOSTS_PER_CALL}); "
+                         "split the range")
+    return out
 
 
 def parse_netexec_jsonl(text: str) -> dict[str, Any]:
@@ -129,12 +154,24 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     if module not in _MODULES:
         return ToolResult.failure(f"unsupported module '{module}'",
                                   data={"allowed": list(_MODULES)})
-    hosts = _expand_hosts(raw_hosts)
+    try:
+        hosts = _expand_hosts(raw_hosts)
+    except ValueError as exc:
+        # Invalid CIDR / oversize range fails the WHOLE call — never a
+        # silent partial execution of the hosts that parsed fine.
+        return ToolResult.failure(str(exc))
     if not hosts:
         return ToolResult.failure("no valid hosts after expansion")
-    if len(hosts) > _MAX_HOSTS_PER_CALL:
+    # Injection defense BEFORE any scope work or command construction: every
+    # host must be a literal IP or a strict DNS hostname. A wildcard scope may
+    # authorize names that are still refused here — scope is authorization,
+    # this is command-line safety. Fail-closed with culprits named.
+    unsafe = [h for h in hosts if not _is_safe_host(h)]
+    if unsafe:
         return ToolResult.failure(
-            f"too many hosts ({len(hosts)} > {_MAX_HOSTS_PER_CALL}); split the range")
+            "refusing to scan: host strings are not literal IPs or strict DNS "
+            "hostnames (injection defense; fail-closed)",
+            data={"refused": unsafe})
 
     # Scope gate BEFORE any command is built: every expanded address must be
     # individually authorized. A CIDR in scope.authorized passes per-host; a
@@ -155,7 +192,7 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
             data={"refused": refused, "authorized": authorized})
 
     started = time.monotonic()
-    command = f"netexec {module} {' '.join(authorized)} --json"
+    command = f"netexec {module} {' '.join(shlex.quote(h) for h in authorized)} --json"
     audit(ctx, "ad_scan", "allowed", ",".join(authorized),
           {"module": module, "hosts": len(authorized)})
     try:

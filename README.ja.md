@@ -147,7 +147,7 @@ targets = ["127.0.0.1"]
 
 [llm]
 provider = "openai"
-model = "deepseek-chat"
+model = "deepseek-flash"
 base_url = "https://api.deepseek.com/v1"
 ```
 
@@ -208,7 +208,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
-| [CHANGELOG.md](CHANGELOG.md) | v0.3.0 の変更履歴（セキュリティ強化・SSE 認証移行・三言語対応など） |
+| [CHANGELOG.md](CHANGELOG.md) | v0.5.x の変更履歴（Loot パイプライン・AD スキャン・カバレッジ表示・セキュリティ強化など） |
 
 ## ライセンスと謝辞
 

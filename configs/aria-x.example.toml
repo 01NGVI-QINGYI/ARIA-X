@@ -20,7 +20,7 @@ ports = [21, 22, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 8000, 8
 [llm]
 provider = "openai"            # mock | scenario | openai | anthropic | ollama
 base_url = "https://api.deepseek.com/v1"
-model = "deepseek-chat"
+model = "deepseek-flash"
 api_key = ""                   # prefer ARIA_X_API_KEY in the environment
 temperature = 0.2
 max_tokens = 4096
@@ -29,8 +29,16 @@ tool_mode = "auto"             # auto | native | prompt
 
 [llm.role_models]
 # Optional per-role overrides. Omit to use llm.model everywhere.
-# planner = "deepseek-reasoner"
-# worker = "deepseek-chat"
+# planner = "deepseek-reasoner"       # strong model for intent generation
+# worker = "deepseek-flash"           # fast model for tool execution
+
+# Other providers (uncomment and adjust):
+# Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com",
+#             model = "claude-sonnet-4-5" (set ARIA_X_API_KEY)
+# OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1",
+#             model = "gpt-4o" (set ARIA_X_API_KEY)
+# Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
+#             model = "llama3" (no API key needed for local)
 
 [budget]
 max_seconds = 1800

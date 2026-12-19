@@ -25,7 +25,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-427%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-435%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
 </p>
 
@@ -212,7 +212,7 @@ targets = ["127.0.0.1"]             # 严格限定为本机回环或隔离实验
 [llm]
 provider = "openai"                 # 支持 openai / anthropic / ollama / scenario / mock
 base_url = "https://api.deepseek.com/v1"
-model = "deepseek-chat"
+model = "deepseek-flash"
 ```
 
 通过环境变量配置 API Key 并执行环境自检：
@@ -261,6 +261,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 | `aria-x init` | 生成初始配置文件 `configs/aria-x.toml` |
 | `aria-x demo` | 运行离线端到端本机演示（支持 `--keep`、`--serve`、`--quiet`） |
 | `aria-x run --goal ...` | 按指定配置与目标无头运行一次验证任务 |
+| `aria-x run --resume [RUN_ID]` | 断点续跑（崩溃/预算耗尽/人工取消后继续，保留 run id 与已花预算） |
 | `aria-x serve` | 启动本地 Web 控制台（默认绑定 `127.0.0.1:8787`） |
 | `aria-x doctor [--llm]` | 检查 Python 版本、配置、目录、工具、引擎、沙箱及模型连通性 |
 | `aria-x tools [--json]` | 列出全部 29 个内置工具的名称、风险等级与 Scope 要求 |
@@ -282,8 +283,8 @@ runs_dir = "runs"
 
 [scope]
 authorized = true
-targets = ["127.0.0.1"]
-deny = []
+targets = ["127.0.0.1"]       # 支持精确主机、通配域名（*.example.test）、CIDR（10.0.0.0/24）、host:port、URL 前缀
+deny = []                    # deny 规则优先于 targets
 allow_private = true
 allow_loopback = true
 max_rps = 3.0
@@ -291,11 +292,20 @@ max_rps = 3.0
 [llm]
 provider = "openai"            # mock | scenario | openai | anthropic | ollama
 base_url = "https://api.deepseek.com/v1"
-model = "deepseek-chat"
+model = "deepseek-flash"
 temperature = 0.2
 max_tokens = 4096
 max_retries = 2
 tool_mode = "auto"             # auto | native | prompt
+
+# 其他 Provider（取消注释并调整）：
+# Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com",
+#             model = "claude-sonnet-4-5" (设置 ARIA_X_API_KEY)
+# OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1",
+#             model = "gpt-4o" (设置 ARIA_X_API_KEY)
+# Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
+#             model = "llama3" (本地模型无需 API Key)
+
 
 [budget]
 max_seconds = 1800
@@ -306,17 +316,22 @@ max_steps_per_task = 18
 max_intents_per_reason = 3
 max_concurrency = 2
 max_total_intents = 40
+max_specialist_depth = 2
 
 [sandbox]
 backend = "local"              # local | docker | mock
-image = "python:3.12-slim"
+image = "kalilinux/kali-rolling"  # Kali 滚动镜像自带 nmap/nuclei/ffuf/netexec 等常用工具
 network = "none"               # 示例与 init 模板禁用容器网络（SandboxConfig 内置默认值为 "bridge"）；仅在隔离实验环境按需调整
 timeout = 120
+max_output = 20000
 
 [safety]
 approval = "auto"              # auto | ask | deny
 block_destructive = true
 redact_secrets = true
+loot_hints = true             # v0.5.0：工具输出命中凭据形态时自动生成事实+提示
+allow_public_targets = true   # false 时拒绝公网目标（fail-closed）
+max_command_seconds = 120     # 单条终端命令的超时上限
 
 [server]
 host = "127.0.0.1"
@@ -327,6 +342,7 @@ auth_token = ""                # 推荐通过 ARIA_X_AUTH_TOKEN 环境变量注�
 language = "zh"
 bootstrap = true
 max_idle_rounds = 2
+retry_failed_tasks = 1
 ```
 
 支持通过环境变量覆盖对应配置：`ARIA_X_PROVIDER`、`ARIA_X_BASE_URL`、`ARIA_X_API_KEY`、`ARIA_X_MODEL`、`ARIA_X_DATA_DIR`、`ARIA_X_AUTH_TOKEN`、`ARIA_X_SANDBOX`、`ARIA_X_APPROVAL`。
@@ -435,7 +451,7 @@ docker run --rm -p 127.0.0.1:8787:8787 \
 ### 测试与离线验证门
 
 ```bash
-bash scripts/verify.sh          # 运行全部 427 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 435 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试
 bash scripts/dev.sh doctor      # 运行环境自检
 ```
@@ -462,7 +478,7 @@ ARIA-X/
 │   ├── report/                # Markdown / HTML / findings.json 报告渲染器
 │   ├── server/                # ThreadingHTTPServer REST API 与 SSE 服务端
 │   └── web/                   # 零 CDN 本地控制台前端（HTML/CSS/JS）
-├── tests/                     # 427 个单元与集成测试
+├── tests/                     # 435 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图
@@ -500,7 +516,7 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 本项目的**架构收敛、代码实现、单元测试、离线验证脚本及三语文档**在 **DeepSeek Harness**（模型：DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）的辅助下完成；多轮独立只读代码复核由 **Antigravity（gemini-4-neon）** 执行：
 - 将三套异构技术栈（Go / Python / Go+TS）的核心概念抽象为统一的 Python 状态机与 SQLite 数据模型；
 - 实现并重构编排引擎、工具注册表、LLM 路由、HTTP API 与本地 Web 控制台；
-- 编写 427 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
+- 编写 435 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
 
 架构取舍、安全边界与最终代码均由项目维护者审阅把关。
 

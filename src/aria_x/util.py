@@ -22,7 +22,7 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,})\b"), "[REDACTED_GH_TOKEN]"),
     # v0.5.1: strict three-part JWT (header.payload.signature — never a bare
     # eyJ prefix, which would misfire on any Base64 JSON fragment).
-    (re.compile(r"\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"), "[REDACTED_JWT]"),
+    (re.compile(r"\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{8,})\b"), "[REDACTED_JWT]"),
     (re.compile(r"\b(glpat-[A-Za-z0-9_-]{20,})\b"), "[REDACTED_GITLAB_TOKEN]"),
     (re.compile(r"\b(xoxb-[A-Za-z0-9-]{10,})\b"), "[REDACTED_SLACK_TOKEN]"),
     (re.compile(r"\b(AIza[0-9A-Za-z_-]{35})\b"), "[REDACTED_GOOGLE_KEY]"),

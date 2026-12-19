@@ -25,7 +25,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-427%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-435%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
 </p>
 
@@ -212,7 +212,7 @@ targets = ["127.0.0.1"]             # restrict to loopback or isolated lab subne
 [llm]
 provider = "openai"                 # openai | anthropic | ollama | scenario | mock
 base_url = "https://api.deepseek.com/v1"
-model = "deepseek-chat"
+model = "deepseek-flash"
 ```
 
 Supply your API key via the environment and run the self-check:
@@ -261,6 +261,7 @@ Binds to `http://127.0.0.1:8787` by default, providing interactive views for pro
 | `aria-x init` | Write a starter `configs/aria-x.toml` configuration file |
 | `aria-x demo` | Run the offline end-to-end localhost demo (`--keep`, `--serve`, `--quiet`) |
 | `aria-x run --goal ...` | Run a headless verification session with the configured scope and goal |
+| `aria-x run --resume [RUN_ID]` | Resume an interrupted/budget-exhausted run (keeps run id and spent budget) |
 | `aria-x serve` | Start the local web console (`127.0.0.1:8787` by default) |
 | `aria-x doctor [--llm]` | Verify Python, config, directories, tools, engine, server, sandbox, and LLM connectivity |
 | `aria-x tools [--json]` | List all 29 built-in tools with their risk levels and Scope requirements |
@@ -282,8 +283,8 @@ runs_dir = "runs"
 
 [scope]
 authorized = true
-targets = ["127.0.0.1"]
-deny = []
+targets = ["127.0.0.1"]       # supports exact hosts, wildcard domains (*.example.test), CIDR (10.0.0.0/24), host:port, URL prefixes
+deny = []                    # deny rules take precedence over targets
 allow_private = true
 allow_loopback = true
 max_rps = 3.0
@@ -291,11 +292,20 @@ max_rps = 3.0
 [llm]
 provider = "openai"            # mock | scenario | openai | anthropic | ollama
 base_url = "https://api.deepseek.com/v1"
-model = "deepseek-chat"
+model = "deepseek-flash"
 temperature = 0.2
 max_tokens = 4096
 max_retries = 2
 tool_mode = "auto"             # auto | native | prompt
+
+# Other providers (uncomment and adjust):
+# Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com",
+#             model = "claude-sonnet-4-5" (set ARIA_X_API_KEY)
+# OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1",
+#             model = "gpt-4o" (set ARIA_X_API_KEY)
+# Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
+#             model = "llama3" (local, no API key needed)
+
 
 [budget]
 max_seconds = 1800
@@ -306,17 +316,22 @@ max_steps_per_task = 18
 max_intents_per_reason = 3
 max_concurrency = 2
 max_total_intents = 40
+max_specialist_depth = 2
 
 [sandbox]
 backend = "local"              # local | docker | mock
-image = "python:3.12-slim"
+image = "kalilinux/kali-rolling"  # Kali rolling ships nmap/nuclei/ffuf/netexec etc.
 network = "none"               # disabled in example & init templates (SandboxConfig code default is "bridge")
 timeout = 120
+max_output = 20000
 
 [safety]
 approval = "auto"              # auto | ask | deny
 block_destructive = true
 redact_secrets = true
+loot_hints = true             # v0.5.0: credential shapes in tool output auto-generate a fact + hint
+allow_public_targets = true   # false refuses public targets (fail-closed)
+max_command_seconds = 120     # per terminal-command timeout cap
 
 [server]
 host = "127.0.0.1"
@@ -327,6 +342,7 @@ auth_token = ""                # or set via ARIA_X_AUTH_TOKEN
 language = "en"
 bootstrap = true
 max_idle_rounds = 2
+retry_failed_tasks = 1
 ```
 
 Supported environment variable overrides: `ARIA_X_PROVIDER`, `ARIA_X_BASE_URL`, `ARIA_X_API_KEY`, `ARIA_X_MODEL`, `ARIA_X_DATA_DIR`, `ARIA_X_AUTH_TOKEN`, `ARIA_X_SANDBOX`, `ARIA_X_APPROVAL`.
@@ -435,7 +451,7 @@ The container image packages only ARIA-X's Python standard-library core without 
 ### Verification & Self-Check Scripts
 
 ```bash
-bash scripts/verify.sh          # runs all 427 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 435 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # runs the unit test suite only
 bash scripts/dev.sh doctor      # runs environment diagnostics
 ```
@@ -462,7 +478,7 @@ ARIA-X/
 │   ├── report/                # Markdown / HTML / findings.json renderers
 │   ├── server/                # ThreadingHTTPServer REST API and SSE stream
 │   └── web/                   # zero-CDN local web console (HTML/CSS/JS)
-├── tests/                     # 427 unit and integration tests
+├── tests/                     # 435 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap
@@ -500,7 +516,7 @@ Related repositories by the upstream authors:
 The **architectural consolidation, code implementation, unit test suite, offline verification pipeline, and trilingual documentation** of ARIA-X were developed with assistance from **DeepSeek Harness** (models: DeepSeek-V4.1-Flash-1017, DeepSeek-V4.1-Flash-1214, GLM-5.3); independent read-only review rounds were performed by **Antigravity (gemini-4-neon)**:
 - Distilling three heterogeneous stacks (Go / Python / Go+TS) into a single Python state machine and unified SQLite schema;
 - Implementing and refactoring the orchestration engine, tool registry, LLM router, HTTP API, and local web console;
-- Authoring the 427 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
+- Authoring the 435 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
 
 All architectural trade-offs, safety boundaries, and final code were reviewed and validated by the maintainer.
 

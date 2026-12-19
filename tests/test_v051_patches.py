@@ -129,6 +129,57 @@ class TerminalRangeScopeTests(unittest.TestCase):
             store.close()
 
 
+    def test_cli_short_flags_after_ip_are_not_dash_ranges(self):
+        """Round-2 fix #1: a short flag after an IP is a CLI argument, never a
+        range — ping 10.10.0.5 -4 must pass."""
+        scope = _scope(["10.10.0.0/28"])
+        for cmd in ("ping 10.10.0.5 -4", "curl 10.10.0.5 -0",
+                    "nmap 10.10.0.5 -200", "dig @10.10.0.5 -4"):
+            decision = scope.check_command(cmd)
+            self.assertTrue(decision.allowed, f"{cmd!r} -> {decision.reason}")
+
+    def test_adjacent_dash_ranges_still_match(self):
+        """The no-space nmap syntax must not regress when the \s* is removed."""
+        self.assertFalse(_scope(["10.10.0.0/28"]).check_command(
+            "nmap 10.10.0.1-254").allowed)
+        self.assertTrue(_scope(["10.10.0.0/28"]).check_command(
+            "nmap 10.10.0.1-5").allowed)
+
+    def test_private_straddle_refused_under_allow_private_false(self):
+        """Round-2 fix #3: a global-global range crossing 10/8 must be
+        refused when allow_private=False — endpoint checks alone miss it."""
+        scope = Scope(ScopeConfig(authorized=True, targets=["0.0.0.0/0"],
+                                  allow_loopback=True, allow_private=False,
+                                  max_rps=1000.0), allow_public_targets=True)
+        decision = scope.check_command("nmap 9.0.0.1-11.0.0.1")
+        self.assertFalse(decision.allowed)
+        self.assertIn("overlaps reserved private", decision.reason)
+
+    def test_loopback_straddle_refused_under_allow_loopback_false(self):
+        scope = Scope(ScopeConfig(authorized=True, targets=["0.0.0.0/0"],
+                                  allow_loopback=False, allow_private=True,
+                                  max_rps=1000.0), allow_public_targets=True)
+        decision = scope.check_command("nmap 126.0.0.1-128.0.0.1")
+        self.assertFalse(decision.allowed)
+        self.assertIn("overlaps reserved loopback", decision.reason)
+
+    def test_straddle_passes_when_flags_allow(self):
+        scope = Scope(ScopeConfig(authorized=True, targets=["0.0.0.0/0"],
+                                  allow_loopback=True, allow_private=True,
+                                  max_rps=1000.0), allow_public_targets=True)
+        self.assertTrue(scope.check_command("nmap 9.0.0.1-11.0.0.1").allowed)
+
+    def test_short_payload_jwt_detected(self):
+        """Round-2 #4: the minimal teaching JWT ({"a":1}) has a 10-char
+        payload; the {6,} bound catches it while bare eyJ still does not."""
+        short = "eyJhbGciOiJIUzI1NiJ9.eyJhIjoxfQ.c2lnbmF0dXJlMTIzNDU2Nzg"
+        self.assertIn("jwt", loot_kinds(short))
+        self.assertNotEqual(redact(short), short)
+        # The invariant still holds with the wider bound.
+        self.assertIn("jwt", loot_kinds(short))
+        self.assertEqual(loot_kinds("eyJhbGciOi bare"), [])
+
+
 class LootShapeTests(unittest.TestCase):
     def test_jwt_three_part_positive_and_negative(self):
         good = "eyJ" + "A" * 8 + ".eyJ" + "B" * 8 + "." + "C" * 8
@@ -244,6 +295,68 @@ class DoctorNetexecTests(unittest.TestCase):
                 self.assertNotIn("pull", " ".join(argv))
                 if "inspect" not in " ".join(argv):
                     self.fail(f"unexpected docker invocation: {argv}")
+
+
+    def test_doctor_docker_netexec_found_no_warning(self):
+        """Round-2 fix #2: image present + netexec installed -> clean check,
+        no stale 'not found' warning."""
+        import argparse
+        import subprocess as sp
+
+        def fake_run(argv, **kwargs):
+            if "inspect" in " ".join(argv):
+                return sp.CompletedProcess(argv, 0, "", "")
+            return sp.CompletedProcess(
+                argv, 0, "/usr/bin/netexec\n", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "c.toml"
+            config_path.write_text(
+                'name = "t"\n[scope]\nauthorized = true\ntargets = ["127.0.0.1"]\n'
+                '[sandbox]\nbackend = "docker"\n',
+                encoding="utf-8")
+            args = argparse.Namespace(config=str(config_path), llm=False, json=True)
+            buf = io.StringIO()
+            with mock.patch.object(cli.subprocess, "run", side_effect=fake_run), \
+                    mock.patch("aria_x.tools.sandbox.DockerSandbox.ensure_ready",
+                              return_value=(True, "docker (mock)")):
+                with redirect_stdout(buf):
+                    cli.cmd_doctor(args)
+            payload = json.loads(buf.getvalue())
+            entry = next(c for c in payload if c["check"] == "netexec")
+            self.assertTrue(entry["ok"])
+            self.assertIn("/usr/bin/netexec", entry["detail"])
+            self.assertNotIn("warning", entry)  # found: no warning
+
+    def test_doctor_docker_netexec_missing_warns_consistently(self):
+        """Round-2 fix #2: image present + netexec MISSING -> ok=True (WARN
+        style, matching the local/no-image branches), not ok=False."""
+        import argparse
+        import subprocess as sp
+
+        def fake_run(argv, **kwargs):
+            if "inspect" in " ".join(argv):
+                return sp.CompletedProcess(argv, 0, "", "")
+            return sp.CompletedProcess(argv, 1, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "c.toml"
+            config_path.write_text(
+                'name = "t"\n[scope]\nauthorized = true\ntargets = ["127.0.0.1"]\n'
+                '[sandbox]\nbackend = "docker"\n',
+                encoding="utf-8")
+            args = argparse.Namespace(config=str(config_path), llm=False, json=True)
+            buf = io.StringIO()
+            with mock.patch.object(cli.subprocess, "run", side_effect=fake_run), \
+                    mock.patch("aria_x.tools.sandbox.DockerSandbox.ensure_ready",
+                              return_value=(True, "docker (mock)")):
+                with redirect_stdout(buf):
+                    cli.cmd_doctor(args)
+            payload = json.loads(buf.getvalue())
+            entry = next(c for c in payload if c["check"] == "netexec")
+            self.assertTrue(entry["ok"])  # WARN convention: ok=True
+            self.assertIn("warning", entry)
+            self.assertIn("not found", entry["detail"])
 
 
 if __name__ == "__main__":  # pragma: no cover

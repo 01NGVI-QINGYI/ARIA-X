@@ -648,11 +648,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     [docker_bin, "run", "--rm", image,
                      "sh", "-lc", "command -v netexec || command -v nxc"],
                     capture_output=True, text=True, timeout=30)
-                check("netexec", probe.returncode == 0,
+                found = probe.returncode == 0
+                check("netexec", True,
                       f"{image}: " + (probe.stdout.strip() or "not found"),
                       hard=False,
-                      warning="netexec/nxc not found in the sandbox image; ad_scan "
-                              "requires it (extend the image or install netexec)")
+                      warning="" if found else (
+                          "netexec/nxc not found in the sandbox image; ad_scan "
+                          "requires it (extend the image or install netexec)"))
     except (OSError, subprocess.SubprocessError) as exc:
         check("netexec", True, f"probe unavailable ({type(exc).__name__})", hard=False,
               warning=f"netexec probe failed: {exc}; ad_scan availability unverified")

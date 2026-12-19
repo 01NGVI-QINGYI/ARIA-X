@@ -37,7 +37,7 @@ _URL = re.compile(r"https?://[^\s\"'<>]+", re.I)
 _CIDR = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b")
 #: ``10.10.0.1-254`` (last-octet nmap range) and full ``a.b.c.d-a.b.c.d`` forms.
 _DASH_RANGE = re.compile(
-    r"\b(?:\d{1,3}\.){3}\d{1,3}\s*-\s*(?:(?:\d{1,3}\.){3}\d{1,3}|\d{1,3})\b")
+    r"\b(?:\d{1,3}\.){3}\d{1,3}-(?:(?:\d{1,3}\.){3}\d{1,3}|\d{1,3})\b")
 
 # --- non-HTTP target extraction ------------------------------------------------
 # ``terminal_exec`` is a free-form shell. Extract the host each shell command
@@ -565,6 +565,31 @@ class Scope:
             return Decision(False, f"range {target} includes private addresses", target)
         if first.is_global and not self.allow_public_targets:
             return Decision(False, f"range {target} includes public addresses", target)
+        # Endpoint checks alone miss ranges whose endpoints share a class but
+        # which straddle a reserved block in the middle (e.g. 9.0.0.1-11.0.0.1
+        # is global-global yet crosses the entire 10.0.0.0/8 private net).
+        # O(1) overlap against the reserved networks closes that gap.
+        if not self.config.allow_loopback:
+            for reserved in (("127.0.0.0/8", "::1/128"),):
+                for net_text in reserved:
+                    try:
+                        dnet = ipaddress.ip_network(net_text)
+                    except ValueError:
+                        continue
+                    if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):
+                        return Decision(False, f"range {target} overlaps reserved "
+                                               f"loopback network {dnet}", target)
+        if not self.config.allow_private:
+            for net_text in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                             "169.254.0.0/16", "100.64.0.0/10",
+                             "fc00::/7", "fe80::/10"):
+                try:
+                    dnet = ipaddress.ip_network(net_text)
+                except ValueError:
+                    continue
+                if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):
+                    return Decision(False, f"range {target} overlaps reserved "
+                                           f"private network {dnet}", target)
         for dnet in self.deny_nets:
             try:
                 if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):

@@ -43,7 +43,7 @@ change, but persisted schema changes will include a migration note.
   token families. A regression test walks all loot kinds and asserts
   detection ⇒ redaction for each.
 
-- Test count: 427 (was 407).
+- Test count: 435 (was 407).
 
 ## [0.5.0] — 2026-12-19
 

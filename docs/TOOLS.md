@@ -16,7 +16,7 @@
 > 但它不是运行时沙箱。真正的隔离来自 `sandbox.backend`（Docker）与 `Scope`；
 > `critical` 目前没有内置工具使用。
 
-## 总表（29 个）
+## 总表（31 个）
 
 | 名称 | 风险 | Scope | 必需参数 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,9 @@
 | `tls_probe` | medium | 是 | `host` | TLS 握手与证书信息 |
 | `web_probe` | medium | 是 | `base_url` | 小字典路径探测；软 404 基线 + robots/sitemap/HTML 端点候选入库 |
 | `web_search` | low | — | `query` | 外部研究搜索（非目标流量） |
+| `import_impacket` | medium | — | `source` | 解析 impacket secretsdump/getuserspns 输出入库；零网络流量，哈希值永不存储 |
 | `import_scan` | medium | — | `source` | 解析 nmap/-oX、nuclei/-jsonl、ffuf JSON 落库资产/发现；无网络流量 |
+| `credential_test` | critical | 是 | `protocol`, `username`, `hosts` | 凭据测试（opt-in：需 safety.credential_testing=true + approval=ask）；per-host 锁定计数 |
 | `ad_scan` | high | 是 | `hosts` | 容器内 netexec SMB 枚举；CIDR 展开逐地址授权（fail-closed）；JSON 回流 host/share/user 资产 |
 | `add_fact` | low | — | `title`, `body` | 黑板写入 fact |
 | `add_finding` | medium | — | `title`, `severity`, `body` | 黑板写入 finding + 证据 |

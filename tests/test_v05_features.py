@@ -174,7 +174,7 @@ class AdScanTests(V05TestCase):
             exit_code=0, stdout=NETEXEC_JSONL, stderr="", backend="mock")
         result = self.run_tool("ad_scan", hosts=["10.10.0.7", "10.10.0.9"])
         self.assertTrue(result.ok, result.error)
-        self.assertEqual(result.data["hosts"], 2)
+        self.assertEqual(result.data["entries"], 2)
         # One host asset per unique address; hostname wins as the value.
         hosts = {a.value: a for a in self.store.list_assets(self.project.id, kind="host")}
         self.assertIn("dc01.internal.test", hosts)
@@ -222,7 +222,7 @@ class AdScanTests(V05TestCase):
             stderr="", backend="mock")
         result = self.run_tool("ad_scan", hosts=["10.10.0.7"])
         self.assertFalse(result.ok)
-        self.assertIn("no parseable netexec JSON", result.error)
+        self.assertIn("no parseable smb results", result.error)
 
     def test_ad_scan_refuses_oversize_ranges(self):
         result = self.run_tool("ad_scan", hosts="10.10.0.0/24")

@@ -25,8 +25,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-435%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
+  <img alt="tests" src="https://img.shields.io/badge/tests-472%20passing-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.6.0-orange">
 </p>
 
 ---
@@ -61,7 +61,7 @@ flowchart LR
     subgraph CORE["ARIA-X Core"]
         ST["Unified State<br/>store/ (SQLite)<br/>15-Table WAL Store<br/>Exploration + Assets"]
         OR["Orchestration<br/>engine/ Loop<br/>4D Budgets + Todos<br/>Lock + Resume"]
-        EX["Guarded Execution<br/>agents · tools · llm<br/>29 Tools + Sandbox<br/>Scope + DNS Pin"]
+        EX["Guarded Execution<br/>agents · tools · llm<br/>31 Tools + Sandbox<br/>Scope + DNS Pin"]
     end
 
     OUT["Outputs<br/>report · server · web<br/>Evidence Reports<br/>Audit + SSE Console"]
@@ -264,7 +264,7 @@ Binds to `http://127.0.0.1:8787` by default, providing interactive views for pro
 | `aria-x run --resume [RUN_ID]` | Resume an interrupted/budget-exhausted run (keeps run id and spent budget) |
 | `aria-x serve` | Start the local web console (`127.0.0.1:8787` by default) |
 | `aria-x doctor [--llm]` | Verify Python, config, directories, tools, engine, server, sandbox, and LLM connectivity |
-| `aria-x tools [--json]` | List all 29 built-in tools with their risk levels and Scope requirements |
+| `aria-x tools [--json]` | List all 31 built-in tools with their risk levels and Scope requirements |
 | `aria-x projects / graph / report / export` | Inspect persisted projects, graph summaries, reports (`report <run_id>`, `report --project-id <project_id>`; see [CHANGELOG.md](CHANGELOG.md) for legacy archive compatibility), or full JSON exports |
 
 - **Global flags**: `-c/--config <path>` (before or after the subcommand), `--version`.
@@ -349,7 +349,7 @@ Supported environment variable overrides: `ARIA_X_PROVIDER`, `ARIA_X_BASE_URL`, 
 
 ---
 
-## Built-in Tool Catalog (29 Tools)
+## Built-in Tool Catalog (31 Tools)
 
 | Category | Tools | Risk & Safeguards |
 | :--- | :--- | :--- |
@@ -401,9 +401,9 @@ ARIA-X integrates target scoping, risk-based approvals, and execution auditing i
 ### 2. Current Design Scope
 - **Model reasoning backed by evidence**: LLMs guide exploration, while inspectable tool outputs and recorded evidence support findings. Researchers should verify complex conclusions.
 - **Layered execution controls**: `CommandPolicy` applies heuristic command filtering. For process isolation, use the Docker backend (example config and `aria-x init` template set `network = "none"`; the in-code `SandboxConfig` default is `"bridge"`); command filtering alone is not an OS-level sandbox.
-- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.5.1 feature set.
+- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.6.0 feature set.
 - **Purpose-built orchestration**: The built-in toolkit focuses on scoped validation, state management, and reporting rather than bundling exploit payloads or third-party scanners.
-- **Clear development roadmap**: Dedicated prompt-injection classification is not implemented in v0.5.1; interrupted engagements can be continued with `aria-x run --resume`; see [Roadmap](docs/ROADMAP.md).
+- **Clear development roadmap**: Dedicated prompt-injection classification is not implemented in v0.6.0; interrupted engagements can be continued with `aria-x run --resume`; see [Roadmap](docs/ROADMAP.md).
 
 See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and vulnerability disclosure policy, and [docs/ROADMAP.md](docs/ROADMAP.md) for planned work.
 
@@ -437,13 +437,13 @@ Every run writes three self-contained artifacts to `runs/<run_id>/`:
 ### Docker
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.5.1 .
+docker build -f docker/Dockerfile -t aria-x:0.6.0 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 \
   --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
-  aria-x:0.5.1
+  aria-x:0.6.0
 ```
 
 The container image packages only ARIA-X's Python standard-library core without third-party scanners. Deploying with `docker/docker-compose.yml` requires an explicit non-empty `ARIA_X_AUTH_TOKEN` (Compose fails fast if unset or empty). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
@@ -451,7 +451,7 @@ The container image packages only ARIA-X's Python standard-library core without 
 ### Verification & Self-Check Scripts
 
 ```bash
-bash scripts/verify.sh          # runs all 435 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 472 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # runs the unit test suite only
 bash scripts/dev.sh doctor      # runs environment diagnostics
 ```
@@ -472,13 +472,13 @@ ARIA-X/
 │   ├── store/                 # 15-table SQLite schema and DAO
 │   ├── engine/                # budgets, scheduler, context builder, orchestrator loop
 │   ├── agents/                # agent loop, role boundaries, prompt contracts, workers
-│   ├── tools/                 # 29 built-in tools, Scope gate, sandbox, approval gate
+│   ├── tools/                 # 31 built-in tools, Scope gate, sandbox, approval gate
 │   ├── llm/                   # providers, router, mock/scenario doubles, JSON repair
 │   ├── memory/                # zero-dependency TF-IDF retrieval (CJK-aware)
 │   ├── report/                # Markdown / HTML / findings.json renderers
 │   ├── server/                # ThreadingHTTPServer REST API and SSE stream
 │   └── web/                   # zero-CDN local web console (HTML/CSS/JS)
-├── tests/                     # 435 unit and integration tests
+├── tests/                     # 472 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap
@@ -488,7 +488,7 @@ ARIA-X/
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module responsibilities, data flow, SQLite schema, HTTP API, and event types |
 | [docs/FUSION.md](docs/FUSION.md) | Item-by-item architectural mapping and trade-offs vs. ARTEX, Cairn, and PentAGI |
-| [docs/TOOLS.md](docs/TOOLS.md) | Parameter schemas, risk levels, and Scope behavior for all 29 built-in tools |
+| [docs/TOOLS.md](docs/TOOLS.md) | Parameter schemas, risk levels, and Scope behavior for all 31 built-in tools |
 | [docs/SECURITY.md](docs/SECURITY.md) | Technical safeguards, threat model, secret redaction, and disclosure policy |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Local and container deployment, model configuration, sandboxing, and troubleshooting |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Current capabilities, development priorities, and version scope |
@@ -516,7 +516,7 @@ Related repositories by the upstream authors:
 The **architectural consolidation, code implementation, unit test suite, offline verification pipeline, and trilingual documentation** of ARIA-X were developed with assistance from **DeepSeek Harness** (models: DeepSeek-V4.1-Flash-1017, DeepSeek-V4.1-Flash-1214, GLM-5.3); independent read-only review rounds were performed by **Antigravity (gemini-4-neon)**:
 - Distilling three heterogeneous stacks (Go / Python / Go+TS) into a single Python state machine and unified SQLite schema;
 - Implementing and refactoring the orchestration engine, tool registry, LLM router, HTTP API, and local web console;
-- Authoring the 435 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
+- Authoring the 472 unit tests, deterministic offline demo (`./aria-x demo`), and verification scripts.
 
 All architectural trade-offs, safety boundaries, and final code were reviewed and validated by the maintainer.
 
@@ -554,5 +554,5 @@ This software is provided **"AS IS"**, without warranty of any kind, express or 
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.5.1 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
+  <sub>ARIA-X v0.6.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
 </p>

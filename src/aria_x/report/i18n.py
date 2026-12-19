@@ -123,6 +123,12 @@ REPORT_STRINGS: dict[str, dict[str, str]] = {
         "attack_findings": "   - Findings: {items}",
         "attack_no_downstream": "   - No downstream node recorded (negative or incomplete exploration).",
         "attack_cross_links": "Cross-links recorded during analysis:",
+    "chain_title": "## 5A. Attack Chain Composition",
+    "chain_intro": ("Each chain below traces a multi-hop path from an initial access point "
+                    "to a final impact, composed from the finding-to-asset anchors and "
+                    "intent lineage in the graph."),
+    "chain_none": "No multi-hop chains were composed: no finding is anchored to a chain of two or more assets.",
+    "chain_hop": "→",
 
         "sec_6": "## 6. Asset Inventory",
         "asset_col_value": "Value",
@@ -259,6 +265,11 @@ REPORT_STRINGS: dict[str, dict[str, str]] = {
         "attack_findings": "   - 相关发现：{items}",
         "attack_no_downstream": "   - 未记录下游节点（阴性结果或探索尚未完成）。",
         "attack_cross_links": "分析过程中记录的交叉关联：",
+    "chain_title": "## 5A. 攻击链组合",
+    "chain_intro": ("以下每条链从初始接入点追踪到最终影响，由图中 finding→asset 锚点关系和 "
+                    "intent 血缘自动组合而成。"),
+    "chain_none": "未组合出多跳攻击链：没有任何 finding 锚定在两个及以上资产的链上。",
+    "chain_hop": "→",
 
         "sec_6": "## 6. 资产清单",
         "asset_col_value": "资产值",
@@ -394,6 +405,11 @@ REPORT_STRINGS: dict[str, dict[str, str]] = {
         "attack_findings": "   - 検出事項: {items}",
         "attack_no_downstream": "   - 下流ノードは記録されていません（陰性結果または未完了の探索）。",
         "attack_cross_links": "分析中に記録された相互リンク:",
+    "chain_title": "## 5A. 攻撃チェーン構成",
+    "chain_intro": ("以下の各チェーンは、初期アクセスポイントから最終的な影響までのマルチホップパスを、"
+                    "グラフ内のfinding→assetアンカー関係とintent系譜から自動構成したものです。"),
+    "chain_none": "マルチホップチェーンは構成されませんでした: 2つ以上の資産にアンカーされた検出はありません。",
+    "chain_hop": "→",
 
         "sec_6": "## 6. 資産インベントリ",
         "asset_col_value": "値",

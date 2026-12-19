@@ -49,6 +49,8 @@ RECON_TOOLS: tuple[str, ...] = (
     "web_search",
     "import_scan",
     "ad_scan",
+    "import_impacket",
+    "credential_test",
 )
 
 #: Tools that mutate the blackboard / asset graph. Workers own these.

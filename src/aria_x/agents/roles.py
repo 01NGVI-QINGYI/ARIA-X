@@ -48,6 +48,7 @@ RECON_TOOLS: tuple[str, ...] = (
     "web_probe",
     "web_search",
     "import_scan",
+    "ad_scan",
 )
 
 #: Tools that mutate the blackboard / asset graph. Workers own these.

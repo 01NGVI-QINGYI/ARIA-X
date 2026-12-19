@@ -569,6 +569,23 @@ class Store:
                             self._all("SELECT * FROM audit WHERE project_id=? ORDER BY ts DESC LIMIT ?",
                                       (project_id, limit))) if a]
 
+    def probe_coverage(self, project_id: str, *, limit: int = 20000) -> dict[str, dict[str, int]]:
+        """Aggregate probe attempts per target from the audit trail.
+
+        One grouped query (no N+1): rows are actions the network tools audited
+        with a positive decision. Returns ``{target: {action: count}}`` so the
+        context renderer can mark assets that were never touched by any probe.
+        """
+        rows = self._all(
+            "SELECT action, target, COUNT(*) AS n FROM audit "
+            "WHERE project_id=? AND decision IN ('allowed','completed') "
+            "AND target != '' GROUP BY action, target LIMIT ?",
+            (project_id, limit))
+        coverage: dict[str, dict[str, int]] = {}
+        for row in rows:
+            coverage.setdefault(str(row["target"]), {})[str(row["action"])] = int(row["n"])
+        return coverage
+
     def request_approval(self, project_id: str, run_id: str, task_id: str, tool: str,
                          args: Mapping[str, Any], risk: str = "medium", reason: str = "") -> str:
         approval_id = new_id("ap")

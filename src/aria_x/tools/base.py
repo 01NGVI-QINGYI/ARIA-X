@@ -247,6 +247,9 @@ class ToolRegistry:
             result = ToolResult.failure(f"{exc.code}: {exc.message}", data=exc.details)
         except Exception as exc:  # tool bugs must not kill the engagement
             result = ToolResult.failure(f"{type(exc).__name__}: {exc}")
+        # Loot pipeline (v0.5.0): outputs-only evidence scan → fact + hint.
+        from .loot import loot_scan
+        loot_scan(ctx, name, arguments, result)
         result.duration_ms = int((time.monotonic() - started) * 1000)
         return result
 

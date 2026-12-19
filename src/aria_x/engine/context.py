@@ -16,6 +16,7 @@ correctness boundary for three reasons:
 
 from __future__ import annotations
 
+import urllib.parse
 from typing import Any, Mapping, Sequence
 
 from ..models import ASSET_KINDS, SEVERITIES, SEVERITY_RANK, Node, Todo
@@ -35,6 +36,7 @@ _MAX_HINTS = 8
 _MAX_HITS = 8
 _MAX_TRACES = 12
 _MAX_BODY_CHARS = 150
+_MAX_COVERAGE_ITEMS = 10
 
 
 def scope_note(scope: Mapping[str, Any] | str | None) -> str:
@@ -179,10 +181,41 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
         parts.append(line)
     parts.append("")
 
+    # -- coverage view (assets never touched by any probe) ------------------
+    # One grouped audit query per render (no N+1). Shows the planner which
+    # assets have zero recorded probe attempts so blind spots get intents
+    # instead of repeat scans of what is already done.
+    coverage = _safe_probe_coverage(store, project_id)
+    covered_keys = _coverage_key_set(coverage)
+    never_probed = []
+    for asset in assets:
+        keys = _asset_coverage_keys(asset.value)
+        if keys and not (keys & covered_keys):
+            never_probed.append(asset.value)
+    parts.append(f"## COVERAGE ({len(never_probed)} unprobed / {len(assets)} assets)")
+    if never_probed:
+        for value in never_probed[:_MAX_COVERAGE_ITEMS]:
+            parts.append(f"- {truncate(value, 70)} — no probe on record yet")
+        hidden = len(never_probed) - _MAX_COVERAGE_ITEMS
+        if hidden > 0:
+            parts.append(f"- (+{hidden} more unprobed)")
+    else:
+        parts.append("(every recorded asset has at least one probe attempt)")
+    parts.append("")
+
     # -- hints ---------------------------------------------------------------
+    # Operator hints always outrank automated (loot) hints for the limited
+    # slots: sort loot-sourced hints last, then take the slice.
+    def _hint_rank(item: Any) -> tuple[int, int]:
+        if isinstance(item, Node):
+            return (1 if str(item.meta.get("source", "")) == "loot" else 0, item.seq)
+        return (0, 0)
+
     parts.append(f"## HINTS ({len(hint_items)})")
     if not hint_items:
         parts.append("(none)")
+    else:
+        hint_items = sorted(hint_items, key=_hint_rank)
     for item in hint_items[:_MAX_HINTS]:
         if isinstance(item, Node):
             parts.append(f"- {item.id} {first_line(item.body or item.title, 300)}")
@@ -280,6 +313,51 @@ def _safe_anchored_asset_ids(store: Store, project_id: str) -> set[str]:
         return {str(row.get("asset_id")) for row in store.list_anchors(project_id)}
     except Exception:
         return set()
+
+
+def _safe_probe_coverage(store: Store, project_id: str) -> dict[str, dict[str, int]]:
+    """Probe attempts per audit target; empty when the audit trail is unusable."""
+    try:
+        return dict(store.probe_coverage(project_id))
+    except Exception:
+        return {}
+
+
+def _asset_coverage_keys(value: str) -> set[str]:
+    """All audit-target spellings an asset value may appear under.
+
+    Tools audit heterogeneous targets (full URLs for HTTP, bare hosts for
+    port scans, ``ip:port`` endpoints). An asset is "covered" when any of its
+    spellings appears in the audit trail.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return set()
+    keys = {text}
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError:
+            return keys
+        host = parts.hostname or ""
+        port = parts.port
+        keys.add(text.split("?", 1)[0])
+        if host:
+            keys.add(host)
+            if port and port not in (80, 443):
+                keys.add(f"{host}:{port}")
+    else:
+        host, _, port_text = text.partition(":")
+        if port_text and port_text.isdigit():
+            keys.add(host)
+    return {k for k in keys if k}
+
+
+def _coverage_key_set(coverage: dict[str, dict[str, int]]) -> set[str]:
+    keys: set[str] = set()
+    for target in coverage:
+        keys.update(_asset_coverage_keys(target))
+    return keys
 
 
 def _safe_todos(store: Store, project_id: str) -> list[Todo]:

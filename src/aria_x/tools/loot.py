@@ -32,6 +32,12 @@ LOOT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,})\b"), "github_token"),
     (re.compile(r"(?:^|[^A-Za-z0-9])(Bearer\s+[A-Za-z0-9._~+/=-]{16,})"), "bearer_token"),
     (re.compile(r"(-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----)"), "private_key"),
+    # v0.5.1: strict three-part JWT — the \b eyJ prefix alone would misfire on
+    # any Base64 JSON fragment; require header.payload.signature with real bulk.
+    (re.compile(r"\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"), "jwt"),
+    (re.compile(r"\b(glpat-[A-Za-z0-9_-]{20,})\b"), "gitlab_token"),
+    (re.compile(r"\b(xoxb-[A-Za-z0-9-]{10,})\b"), "slack_token"),
+    (re.compile(r"\b(AIza[0-9A-Za-z_-]{35})\b"), "google_api_key"),
 )
 
 #: Only observation tools whose RESULT text can legitimately carry evidence.

@@ -13,10 +13,20 @@ from typing import Any, Iterable, Mapping
 
 _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)(authorization\s*:\s*(?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{6,})"), r"\1[REDACTED]"),
+    # v0.5.1: bare Bearer tokens outside an Authorization header (configs,
+    # curl arguments) — the loot detector fires on these, so redaction must.
+    (re.compile(r"(?i)\b(bearer\s+[A-Za-z0-9._~+/=-]{16,})\b"), "[REDACTED_BEARER]"),
     (re.compile(r"(?i)((?:api[_-]?key|token|secret|password|passwd|session)\s*[=:]\s*[\"']?)([^\s\"'&,}]{4,})"), r"\1[REDACTED]"),
     (re.compile(r"\b(sk-[A-Za-z0-9_-]{8,})\b"), "[REDACTED_KEY]"),
     (re.compile(r"\b(AKIA[0-9A-Z]{16})\b"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{20,})\b"), "[REDACTED_GH_TOKEN]"),
+    # v0.5.1: strict three-part JWT (header.payload.signature — never a bare
+    # eyJ prefix, which would misfire on any Base64 JSON fragment).
+    (re.compile(r"\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"), "[REDACTED_JWT]"),
+    (re.compile(r"\b(glpat-[A-Za-z0-9_-]{20,})\b"), "[REDACTED_GITLAB_TOKEN]"),
+    (re.compile(r"\b(xoxb-[A-Za-z0-9-]{10,})\b"), "[REDACTED_SLACK_TOKEN]"),
+    (re.compile(r"\b(AIza[0-9A-Za-z_-]{35})\b"), "[REDACTED_GOOGLE_KEY]"),
+    (re.compile(r"(-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----)"), "[REDACTED_PRIVATE_KEY_HEADER]"),
 )
 
 

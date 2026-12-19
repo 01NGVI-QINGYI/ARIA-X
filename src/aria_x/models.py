@@ -26,7 +26,8 @@ from .util import json_loads, new_id, now_iso
 NODE_KINDS = ("goal", "intent", "fact", "finding", "hint", "note", "guide")
 NODE_STATUSES = ("open", "active", "done", "proven", "failed", "rejected", "superseded")
 EDGE_RELS = ("spawns", "yields", "derived_from", "proves", "supports", "depends_on", "related", "contradicts")
-ASSET_KINDS = ("root_domain", "subdomain", "host", "ip", "service", "endpoint", "app", "credential", "artifact")
+ASSET_KINDS = ("root_domain", "subdomain", "host", "ip", "service", "share", "user",
+               "endpoint", "app", "credential", "artifact")
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 TASK_TYPES = ("bootstrap", "reason", "explore", "specialist", "report", "consolidate")

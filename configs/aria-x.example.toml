@@ -51,6 +51,7 @@ max_output = 20000
 
 [safety]
 approval = "auto"              # auto | ask | deny
+loot_hints = true             # v0.5.0: credential-shaped tool OUTPUT creates one fact + one hint
 block_destructive = true
 redact_secrets = true
 allow_public_targets = true

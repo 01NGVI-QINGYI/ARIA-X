@@ -16,6 +16,7 @@ correctness boundary for three reasons:
 
 from __future__ import annotations
 
+import urllib.parse
 from typing import Any, Mapping, Sequence
 
 from ..models import ASSET_KINDS, SEVERITIES, SEVERITY_RANK, Node, Todo
@@ -35,6 +36,7 @@ _MAX_HINTS = 8
 _MAX_HITS = 8
 _MAX_TRACES = 12
 _MAX_BODY_CHARS = 150
+_MAX_COVERAGE_ITEMS = 10
 
 
 def scope_note(scope: Mapping[str, Any] | str | None) -> str:
@@ -89,6 +91,24 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
     parts: list[str] = ["# BLACKBOARD CONTEXT", f"goal: {goal_text or '(no goal set)'}"]
     parts.append(scope_note(scope if scope is not None else (project.scope if project else None)))
     parts.append("counts: " + _format_counts(counts))
+    parts.append("")
+
+    # -- hints (OPERATOR CHANNEL — rendered FIRST among the sections so the
+    # hard-character _clip() can never drop an operator instruction; the
+    # orchestrator consumes hints after the planner sees them) --------------
+    def _hint_rank(item: Any) -> tuple[int, int]:
+        if isinstance(item, Node):
+            return (1 if str(item.meta.get("source", "")) == "loot" else 0, item.seq)
+        return (0, 0)
+
+    parts.append(f"## HINTS ({len(hint_items)})")
+    if hint_items:
+        hint_items = sorted(hint_items, key=_hint_rank)
+    for item in hint_items[:_MAX_HINTS]:
+        if isinstance(item, Node):
+            parts.append(f"- {item.id} {first_line(item.body or item.title, 300)}")
+        else:
+            parts.append(f"- {first_line(str(item), 300)}")
     parts.append("")
 
     # -- facts (oldest first, capped to the most recent when large) ----------
@@ -179,16 +199,30 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
         parts.append(line)
     parts.append("")
 
-    # -- hints ---------------------------------------------------------------
-    parts.append(f"## HINTS ({len(hint_items)})")
-    if not hint_items:
-        parts.append("(none)")
-    for item in hint_items[:_MAX_HINTS]:
-        if isinstance(item, Node):
-            parts.append(f"- {item.id} {first_line(item.body or item.title, 300)}")
-        else:
-            parts.append(f"- {first_line(str(item), 300)}")
+    # -- coverage view (assets never touched by any probe) ------------------
+    # One grouped audit query per render (no N+1). Shows the planner which
+    # assets have zero recorded probe attempts so blind spots get intents
+    # instead of repeat scans of what is already done.
+    coverage = _safe_probe_coverage(store, project_id)
+    covered_keys: set[str] = set()
+    for target in coverage:
+        covered_keys.update(_target_coverage_keys(target))
+    never_probed = []
+    for asset in assets:
+        keys = _asset_coverage_keys(asset.value, asset.kind)
+        if keys and not (keys & covered_keys):
+            never_probed.append(asset.value)
+    parts.append(f"## COVERAGE ({len(never_probed)} unprobed / {len(assets)} assets)")
+    if never_probed:
+        for value in never_probed[:_MAX_COVERAGE_ITEMS]:
+            parts.append(f"- {truncate(value, 70)} — no probe on record yet")
+        hidden = len(never_probed) - _MAX_COVERAGE_ITEMS
+        if hidden > 0:
+            parts.append(f"- (+{hidden} more unprobed)")
+    else:
+        parts.append("(every recorded asset has at least one probe attempt)")
     parts.append("")
+
 
     # -- relevant memory (optional) -----------------------------------------
     rendered_ids = {node.id for node in selected_facts} | {node.id for node in ordered_findings}
@@ -280,6 +314,76 @@ def _safe_anchored_asset_ids(store: Store, project_id: str) -> set[str]:
         return {str(row.get("asset_id")) for row in store.list_anchors(project_id)}
     except Exception:
         return set()
+
+
+def _safe_probe_coverage(store: Store, project_id: str) -> dict[str, dict[str, int]]:
+    """Probe attempts per audit target; empty when the audit trail is unusable."""
+    try:
+        return dict(store.probe_coverage(project_id))
+    except Exception:
+        return {}
+
+
+def _asset_coverage_keys(value: str, kind: str) -> set[str]:
+    """Audit-target spellings this asset may legitimately be covered by.
+
+    Granularity is per-kind (review fix): a bare-host probe must NOT mark
+    every URL/port endpoint on that host as covered — a single request to
+    ``http://h/`` used to hide ``http://h/admin`` and ``h:3306`` forever.
+
+    - ``host``/``ip``/``subdomain``/``root_domain``: broad — any audit target
+      mentioning this bare host (bare, ``host:port``, or inside a URL) counts.
+    - URL ``endpoint``: only the same URL (query and trailing slash stripped).
+    - ``ip:port`` ``endpoint``: only that exact ``host:port`` spelling (or a
+      URL/TLS audit on the same host:port).
+    - any other kind (share/user/service/...): exact value only.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return set()
+    if str(kind or "") in ("host", "ip", "subdomain", "root_domain"):
+        return {text}
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError:
+            return set()
+        normalized = urllib.parse.urlunsplit(
+            (parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
+        return {normalized} if normalized else set()
+    host, sep, port_text = text.rpartition(":")
+    if sep and port_text.isdigit() and host and ":" not in host:
+        return {text}
+    return {text}
+
+
+def _target_coverage_keys(target: str) -> set[str]:
+    """Granularities an audit target genuinely refers to.
+
+    A bare-host audit target only asserts the host itself; a ``host:port``
+    target asserts that endpoint; a URL asserts the URL plus its host and
+    host:port (an HTTP probe did reach that origin). Comma-joined targets
+    are already split by ``probe_coverage``.
+    """
+    text = str(target or "").strip()
+    if not text:
+        return set()
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError:
+            return {text}
+        keys = {text}
+        path = parts.path.rstrip("/") or "/"
+        keys.add(urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, "", "")))
+        host = parts.hostname or ""
+        if host:
+            keys.add(host)
+            port = parts.port
+            if port is not None:
+                keys.add(f"{host}:{port}")
+        return {k for k in keys if k}
+    return {text}
 
 
 def _safe_todos(store: Store, project_id: str) -> list[Todo]:

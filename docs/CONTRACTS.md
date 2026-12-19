@@ -154,7 +154,8 @@ Register exactly these names via `build_registry(ctx)` in `tools/builtin.py`:
 - `tls_probe(host, port?)` — scope-guarded TLS handshake, cert subject/issuer/SAN/expiry/self-signed.
 - `web_probe(base_url, paths?)` — scope-guarded GET of a small wordlist, returns status/length/content-type; probes a soft-404 baseline, parses robots/sitemap/HTML into same-origin endpoint candidates (persisted as endpoint assets).
 - `web_search(query)` — DuckDuckGo HTML endpoint; returns title/url/snippet; graceful failure; this is external research, not target traffic.
-- `import_scan(source, path? | text?)` — parses `nmap -oX` / `nuclei -jsonl` / `ffuf -of json` into assets, findings (nuclei only, confidence=low) and a summary fact; performs NO network traffic.
+- `import_scan(source, path? | text?)`
+- `ad_scan(hosts, module?)` — scope-guarded (per-address, CIDR expanded, fail-closed); runs netexec in the sandbox container, parses `--json` JSONL into host/endpoint/share/user assets + summary fact; zero-parse output is a loud failure. — parses `nmap -oX` / `nuclei -jsonl` / `ffuf -of json` into assets, findings (nuclei only, confidence=low) and a summary fact; performs NO network traffic.
 - `add_fact(title, body, confidence?, intent_id?, asset_values?)` — writes node + edges from intent.
 - `add_finding(title, severity, body, asset_values?, intent_id?, cvss?, evidence?)` — writes finding + evidence.
 - `add_asset(kind, value, parent_value?)` — upsert asset under project.

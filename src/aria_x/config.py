@@ -126,6 +126,10 @@ class SafetyConfig:
     redact_secrets: bool = True
     allow_public_targets: bool = True
     max_command_seconds: float = 120.0
+    # Loot pipeline (v0.5.0): high-precision secret patterns in TOOL OUTPUT
+    # (never in tool inputs) create one fact + one hint per evidence; values
+    # are never copied into the fact/hint text or the event log.
+    loot_hints: bool = True
     note: str = ""
 
 
@@ -338,6 +342,7 @@ class AriaXConfig:
                 "redact_secrets": bool(self.safety.redact_secrets),
                 "allow_public_targets": bool(self.safety.allow_public_targets),
                 "max_command_seconds": self.safety.max_command_seconds,
+                "loot_hints": bool(self.safety.loot_hints),
             },
             "server": {
                 "host": str(self.server.host),

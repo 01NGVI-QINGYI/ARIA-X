@@ -50,7 +50,7 @@ change, but persisted schema changes will include a migration note.
   scope expansion, and `risk = "critical"` means the approval gate fires
   on EVERY call even after the config opt-in.
 
-- Test count: 453 (was 435).
+- Test count: 472 (was 435).
 
 ## [0.5.1] — 2026-12-19
 

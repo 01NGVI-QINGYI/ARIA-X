@@ -25,7 +25,8 @@ _MAX_LINES = 5000
 #: Max assets per import.
 _MAX_ASSETS = 200
 
-_SECRETS_HASH_RE = re.compile(r"^([\w.$-]+):\d+:[a-f0-9]{32}:[a-f0-9]{32}:::$", re.I)
+_SECRETS_HASH_RE = re.compile(
+    r"^((?:[\w.-]+\\)?[\w.$-]+):\d+:[a-f0-9]{32}:[a-f0-9]{32}:::$", re.I)
 # Two-column format: SPN (left) then username (right), separated by whitespace.
 _SPN_RE = re.compile(r"^(\S+\S*?\S)\s{2,}(\S+)\s*$")
 
@@ -42,8 +43,7 @@ def parse_secretsdump(text: str) -> dict[str, Any]:
         if match:
             entries.append({
                 "username": match.group(1),
-                "ntlm_hash": "[REDACTED_HASH]",  # never store the hash
-                "raw": truncate(stripped, 200),
+                # The raw line (containing the actual hash) is NEVER stored.
             })
         else:
             unparsed += 1
@@ -94,10 +94,16 @@ def import_impacket(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         except Exception as exc:
             return ToolResult.failure(f"cannot read '{path}': {getattr(exc, 'message', exc)}")
         try:
-            content = Path(resolved).read_text(encoding="utf-8", errors="replace")[:500_000]
+            with open(resolved, "rb") as fh:
+                raw_bytes = fh.read(500_001)
+            if len(raw_bytes) > 500_000:
+                return ToolResult.failure("impacket output exceeds 500000 bytes")
+            content = raw_bytes.decode("utf-8", "replace")
         except OSError as exc:
             return ToolResult.failure(f"cannot read '{path}': {exc}")
     else:
+        if len(text.encode("utf-8", "replace")) > 500_000:
+            return ToolResult.failure("impacket output exceeds 500000 bytes")
         content = text
     if not content.strip():
         return ToolResult.failure("impacket output is empty")

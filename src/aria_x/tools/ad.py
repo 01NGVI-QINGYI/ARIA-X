@@ -159,28 +159,29 @@ def parse_ldapsearch_output(text: str) -> dict[str, Any]:
     """
     entries: list[dict[str, Any]] = []
     unparsed = 0
-    current_dn = ""
+    current_dn: str | None = None  # None = not inside an entry yet
     current_attrs: dict[str, list[str]] = {}
     for line in str(text or "").splitlines():
         stripped = line.strip()
         if not stripped:
-            if current_dn:
-                entries.append({"dn": current_dn, "attrs": current_attrs})
-                current_dn = ""
+            if current_dn is not None:
+                entries.append({"dn": current_dn or "<RootDSE>", "attrs": current_attrs})
+                current_dn = None
                 current_attrs = {}
             continue
         if stripped.startswith("#"):
             continue
         if stripped.lower().startswith("dn:"):
             current_dn = stripped[3:].strip()
+            # An empty dn: is the RootDSE — a valid entry.
             current_attrs = {}
-        elif ":" in stripped and current_dn:
+        elif ":" in stripped and current_dn is not None:
             key, _, value = stripped.partition(":")
             current_attrs.setdefault(key.strip().lower(), []).append(value.strip())
         else:
             unparsed += 1
-    if current_dn:
-        entries.append({"dn": current_dn, "attrs": current_attrs})
+    if current_dn is not None:
+        entries.append({"dn": current_dn or "<RootDSE>", "attrs": current_attrs})
     return {"entries": entries, "unparsed": unparsed}
 
 
@@ -188,6 +189,10 @@ def _ldap_entry_kind(entry: dict[str, Any]) -> tuple[str, str]:
     """Classify an LDIF entry into (asset_kind, asset_value) for the graph."""
     dn = str(entry.get("dn") or "")
     attrs = entry.get("attrs") or {}
+    # RootDSE is a directory service descriptor, not a user.
+    if dn == "<RootDSE>":
+        naming = attrs.get("namingcontexts", attrs.get("defaultnamingcontext", [""]))
+        return "service", f"ldap-rootdse:{naming[0]}" if naming and naming[0] else dn
     object_classes = [c.lower() for c in attrs.get("objectclass", [])]
     if any("organizationalunit" in oc for oc in object_classes):
         return "service", dn
@@ -256,13 +261,15 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     # range sticking out of scope fails the WHOLE call with the culprits named.
     refused: list[str] = []
     authorized: list[str] = []
+    decisions: dict[str, Any] = {}  # host -> scope Decision (for DNS pinning)
     for host in hosts:
         try:
-            ctx.scope.require_host(host)
+            decision = ctx.scope.require_host(host)
         except Exception as exc:
             refused.append(f"{host} ({getattr(exc, 'message', exc)})")
             continue
         ctx.scope.acquire_slot(host)
+        decisions[host] = decision
         authorized.append(host)
     if refused:
         return ToolResult.failure(
@@ -277,11 +284,45 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         command = (f"for h in {' '.join(shlex.quote(h) for h in authorized)}; do "
                    f"ldapsearch -x -H ldap://$h -b '' -s base '(objectclass=*)' 2>&1; done")
     elif module == "kerberos":
-        # Probe Kerberos KDC (port 88) on each host
-        command = (f"for h in {' '.join(shlex.quote(h) for h in authorized)}; do "
-                   f"echo '--- $h ---'; "
-                   f"timeout 5 bash -c 'echo > /dev/tcp/$h/88' 2>&1 && echo 'open' || echo 'closed'; "
-                   f"done")
+        # Pure Python socket probe for Kerberos KDC (port 88) — no bash
+        # quoting pitfalls, works everywhere the sandbox runs.
+        import socket as _socket
+        kerberos_results: list[dict[str, Any]] = []
+        for h in authorized:
+            # Reuse the decision saved during the authorization loop —
+            # no second require_host/acquire_slot (single rate-limit slot).
+            decision = decisions.get(h)
+            _addr = str(decision.ips[0]) if decision and decision.ips else h
+            reachable = False
+            try:
+                conn = _socket.create_connection((_addr, 88), timeout=5)
+                conn.close()
+                reachable = True
+            except (OSError, _socket.timeout):
+                reachable = False
+            kerberos_results.append({"host": h, "reachable": reachable})
+        # Build the summary fact and return directly (no sandbox execution).
+        from ..models import Node
+        for r in kerberos_results:
+            if r["reachable"]:
+                _endpoint = f"{r['host']}:88"
+                if ctx.store.find_asset(ctx.project.id, "endpoint", _endpoint) is None:
+                    ctx.store.upsert_asset(ctx.project.id, "endpoint", _endpoint,
+                                           meta={"source": "ad_scan:kerberos",
+                                                 "service": "kerberos"})
+        ctx.store.add_node(Node.new(
+            ctx.project.id, "fact",
+            truncate(f"Kerberos KDC probe: {sum(1 for r in kerberos_results if r['reachable'])}"
+                    f"/{len(kerberos_results)} reachable", 120),
+            truncate(json.dumps(kerberos_results), 2000),
+            meta={"source": "ad_scan:kerberos"}))
+        audit(ctx, "ad_scan", "completed", ",".join(authorized),
+              {"module": "kerberos", "reachable": sum(1 for r in kerberos_results if r["reachable"]),
+               "total": len(kerberos_results)})
+        data = {"module": "kerberos", "entries": len(kerberos_results),
+                "reachable": sum(1 for r in kerberos_results if r["reachable"]),
+                "results": kerberos_results}
+        return ToolResult.success(data, text=json_dumps(data, ensure_ascii=False))
     else:
         return ToolResult.failure(f"unsupported module '{module}'",
                                   data={"allowed": list(_MODULES)})
@@ -296,8 +337,10 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     if result.exit_code != 0 and not stdout.strip():
         audit(ctx, "ad_scan", "error", ",".join(authorized),
               {"exit_code": result.exit_code, "stderr": truncate(result.stderr or "", 400)})
+        tool_label = {"smb": "netexec", "ldap": "ldapsearch",
+                      "kerberos": "KDC probe"}.get(module, module)
         return ToolResult.failure(
-            f"netexec exited {result.exit_code}: {truncate(result.stderr or '', 300)}",
+            f"{tool_label} exited {result.exit_code}: {truncate(result.stderr or '', 300)}",
             data={"exit_code": result.exit_code})
 
     if module == "smb":
@@ -318,9 +361,13 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
         audit(ctx, "ad_scan", "error", ",".join(authorized),
               {"exit_code": result.exit_code, "unparsed": parsed["unparsed"],
                "note": "no parseable JSON events"})
+        module_hint = {
+            "smb": "is netexec installed and does it support --json?",
+            "ldap": "is ldapsearch installed and did it return LDIF?",
+            "kerberos": "did the KDC probe produce results?",
+        }.get(module, "is the tool available in the sandbox image?")
         return ToolResult.failure(
-            "no parseable netexec JSON events (is netexec installed in the sandbox "
-            "image and does its version support --json?)",
+            f"no parseable {module} results ({module_hint})",
             data={"exit_code": result.exit_code, "unparsed": parsed["unparsed"],
                   "stderr_excerpt": truncate(result.stderr or "", 300)})
 
@@ -382,7 +429,9 @@ def ad_scan(ctx: ToolContext, kwargs: dict[str, Any]) -> ToolResult:
     audit(ctx, "ad_scan", "completed", ",".join(authorized),
           {"hosts": len(records), "assets_created": assets_created,
            "unparsed": parsed["unparsed"], "elapsed_ms": elapsed_ms})
-    data = {"module": module, "entries": len(records), "assets_created": assets_created,
+    data = {"module": module, "entries": len(records),
+            **({"hosts": len(records)} if module == "smb" else {}),
+            "assets_created": assets_created,
             "unparsed": parsed["unparsed"], "elapsed_ms": elapsed_ms,
             "records": records}
     return ToolResult.success(data, text=json_dumps(data, ensure_ascii=False))
@@ -393,7 +442,7 @@ def register(registry: ToolRegistry) -> None:
         name="ad_scan",
         description=(
             "Enumerate Active Directory / internal services on explicitly given hosts "
-            "(module: smb via netexec in the sandbox container). Expands CIDR ranges "
+            "(modules: smb/ldap/kerberos). SMB uses netexec in the sandbox; LDAP uses ldapsearch; Kerberos uses a pure-Python socket probe on port 88. Expands CIDR ranges "
             "itself and authorizes EVERY address against the scope before building the "
             "command — a range sticking out of scope fails the whole call. Parses "
             "netexec --json output into host/endpoint/share/user assets plus a summary "

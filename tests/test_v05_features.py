@@ -222,7 +222,7 @@ class AdScanTests(V05TestCase):
             stderr="", backend="mock")
         result = self.run_tool("ad_scan", hosts=["10.10.0.7"])
         self.assertFalse(result.ok)
-        self.assertIn("no parseable netexec JSON", result.error)
+        self.assertIn("no parseable smb results", result.error)
 
     def test_ad_scan_refuses_oversize_ranges(self):
         result = self.run_tool("ad_scan", hosts="10.10.0.0/24")

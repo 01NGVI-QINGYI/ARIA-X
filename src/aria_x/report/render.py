@@ -554,29 +554,35 @@ def compose_attack_chains(
             current = str(next_finding.get("id"))
         return chain
 
-    # Start nodes: findings with no upstream "proves" edge pointing at them
-    # from another finding's intent.
+    # Chain starts: findings that are NOT the downstream of another finding.
+    # A finding is "downstream" if an edge from an intent (proven by another
+    # finding) points to it. Only true chain heads get traced.
+    downstream_findings: set[str] = set()
+    for edge in edges:
+        if edge.get("rel") == "proves":
+            src = str(edge.get("src_id"))
+            src_node = nodes_by_id.get(src, {})
+            if src_node.get("kind") == "intent":
+                dst = str(edge.get("dst_id"))
+                # Check if this intent was yielded/spawned BY a finding:
+                # look for an edge where dst_id == intent_id and the src is a finding.
+                for edge2 in edges:
+                    if (str(edge2.get("dst_id")) == src
+                            and edge2.get("rel") in ("yields", "spawns")):
+                        if nodes_by_id.get(str(edge2.get("src_id")), {}).get("kind") == "finding":
+                            downstream_findings.add(dst)
+                            break
+
     for finding in findings:
         fid = str(finding.get("id"))
-        if fid in seen_findings:
+        if fid in seen_findings or fid in downstream_findings:
             continue
-        has_upstream = False
-        for edge in edges:
-            if str(edge.get("dst_id")) == fid and edge.get("rel") == "proves":
-                src = nodes_by_id.get(str(edge.get("src_id")), {})
-                # If the src is an intent that was spawned by another finding's fact
-                # or is a root intent, this finding is part of a chain.
-                for rel2, src_parent in children.get(str(src.get("id")), []):
-                    pass  # we don't check this deeply — any "proves" counts
-                has_upstream = True
-                break
-        if not has_upstream or True:
-            # Trace even findings with upstream edges — they might be chain
-            # starts too (the upstream finding might already be consumed).
-            if fid not in seen_findings:
-                chain = trace_chain(finding)
-                if len(chain) >= 2:
-                    chains.append(chain)
+        chain = trace_chain(finding)
+        if len(chain) >= 2:
+            chains.append(chain)
+        # Mark all chain members as seen so other chains don't re-claim them.
+        for node in chain:
+            seen_findings.add(str(node.get("id")))
 
     if not chains:
         return [strings["chain_none"]]

@@ -125,7 +125,11 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
         pass
     tier1 = [f for f in facts if f.id in anchored_fact_ids]
     tier2 = [f for f in facts if f.id not in anchored_fact_ids]
-    selected_facts = tier1 + tier2[-max(0, _MAX_FACTS - len(tier1)):]
+    # Cap tier1 first, then fill remaining slots from tier2. When tier1
+    # already exceeds _MAX_FACTS, tier2 gets ZERO slots (the old
+    # tier2[-0:] was the full list — a slice bug).
+    remaining = max(0, _MAX_FACTS - len(tier1))
+    selected_facts = tier1[:_MAX_FACTS] + (tier2[-remaining:] if remaining > 0 else [])
     if not selected_facts:
         parts.append("(none)")
     compressed = len(facts) - len(selected_facts)

@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <sub>本项目使用 <strong>DeepSeek Harness（DeepSeek-V4.1-Flash-1017）</strong> 辅助开发。</sub>
+  <sub>本项目使用 DeepSeek Harness（DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）与 Antigravity（gemini-4-neon）辅助开发。</sub>
 </p>
 
 <p align="center">
@@ -495,9 +495,9 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 
 > **来源与实现**：相关链接指向原作者主页或官方仓库。参考版本为 `ARTEX 0.3.15`、`Cairn 0.2.1` 与 `PentAGI v2.2.0`；ARIA-X 以 Python 标准库独立实现这些架构思想。欢迎同时关注和支持原作者的项目。
 
-### 关于 DeepSeek 辅助开发
+### 关于 AI 辅助开发
 
-本项目的**架构收敛、代码实现、单元测试、离线验证脚本及中英文文档**均在 **DeepSeek Harness（DeepSeek-V4.1-Flash-1017）** 的辅助下完成：
+本项目的**架构收敛、代码实现、单元测试、离线验证脚本及三语文档**在 **DeepSeek Harness**（模型：DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）的辅助下完成；多轮独立只读代码复核由 **Antigravity（gemini-4-neon）** 执行：
 - 将三套异构技术栈（Go / Python / Go+TS）的核心概念抽象为统一的 Python 状态机与 SQLite 数据模型；
 - 实现并重构编排引擎、工具注册表、LLM 路由、HTTP API 与本地 Web 控制台；
 - 编写 407 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。

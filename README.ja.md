@@ -15,7 +15,7 @@
 
 <p align="center">
   By <strong>01NGVI-QINGYI</strong><br>
-  <sub>DeepSeek Harness（DeepSeek-V4.1-Flash-1017）の支援を受けて開発</sub>
+  <sub>DeepSeek Harness（DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）および Antigravity（gemini-4-neon）の支援を受けて開発</sub>
 </p>
 
 <p align="center">

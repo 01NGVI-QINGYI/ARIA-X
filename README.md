@@ -25,7 +25,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-406%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-407%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.5.0-orange">
 </p>
 
@@ -435,7 +435,7 @@ docker run --rm -p 127.0.0.1:8787:8787 \
 ### 测试与离线验证门
 
 ```bash
-bash scripts/verify.sh          # 运行全部 406 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 407 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试
 bash scripts/dev.sh doctor      # 运行环境自检
 ```
@@ -462,7 +462,7 @@ ARIA-X/
 │   ├── report/                # Markdown / HTML / findings.json 报告渲染器
 │   ├── server/                # ThreadingHTTPServer REST API 与 SSE 服务端
 │   └── web/                   # 零 CDN 本地控制台前端（HTML/CSS/JS）
-├── tests/                     # 406 个单元与集成测试
+├── tests/                     # 407 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图
@@ -500,7 +500,7 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 本项目的**架构收敛、代码实现、单元测试、离线验证脚本及中英文文档**均在 **DeepSeek Harness（DeepSeek-V4.1-Flash-1017）** 的辅助下完成：
 - 将三套异构技术栈（Go / Python / Go+TS）的核心概念抽象为统一的 Python 状态机与 SQLite 数据模型；
 - 实现并重构编排引擎、工具注册表、LLM 路由、HTTP API 与本地 Web 控制台；
-- 编写 406 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
+- 编写 407 项单元测试、离线端到端演示（`./aria-x demo`）与自检脚本。
 
 架构取舍、安全边界与最终代码均由项目维护者审阅把关。
 

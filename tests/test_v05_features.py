@@ -247,6 +247,14 @@ class AdScanTests(V05TestCase):
             self.assertIn("injection defense", result.error)
         self.assertEqual(self.sandbox.calls, [])
 
+    def test_ipv6_zone_id_hosts_are_refused(self):
+        """Round-2 review note: stdlib ipaddress accepts arbitrary text after
+        '%' as a zone ID; the injection defense refuses zone-ID hosts whole."""
+        result = self.run_tool("ad_scan", hosts=["fe80::1%eth0;id"])
+        self.assertFalse(result.ok)
+        self.assertIn("injection defense", result.error)
+        self.assertEqual(self.sandbox.calls, [])
+
     def test_invalid_cidr_fails_whole_call_not_partial(self):
         """Review fix #2 regression: an invalid CIDR in a mixed list must fail
         the ENTIRE call — never silently scan the hosts that parsed fine."""

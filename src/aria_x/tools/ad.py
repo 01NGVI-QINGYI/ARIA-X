@@ -43,6 +43,11 @@ def _is_safe_host(host: str) -> bool:
     """A host is usable in a command line only as a literal IP or a strict
     DNS hostname. This is injection defense, not scope: a `*.zone` scope may
     legitimately authorize a name that must STILL be refused here."""
+    # RFC 4007 zone IDs ("fe80::1%eth0...") make stdlib ipaddress accept
+    # ARBITRARY text after '%'; refuse them whole (link-local zone scanning
+    # is out of scope for ad_scan anyway).
+    if "%" in host:
+        return False
     try:
         ipaddress.ip_address(host)
         return True

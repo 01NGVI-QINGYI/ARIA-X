@@ -56,7 +56,9 @@ change, but persisted schema changes will include a migration note.
   strict RFC-1123 DNS hostname — shell metacharacters, whitespace and leading `-`
   option injection are refused fail-closed BEFORE any scope work or command
   construction (a wildcard scope may authorize a name that is still refused here);
-  command lines `shlex.quote` every host as defense in depth.
+  command lines `shlex.quote` every host as defense in depth. IPv6 zone-ID
+  forms (`fe80::1%eth0…`, which stdlib `ipaddress` accepts with arbitrary text
+  after `%`) are refused whole.
 - Loot pipeline values never persist: facts/hints carry kind + hash + evidence
   pointer only; the redaction pipeline applies unchanged.
 
@@ -88,7 +90,7 @@ change, but persisted schema changes will include a migration note.
   (no substring match, no `.github/` exemption); sdist runs without `.git`
   skip cleanly.
 
-- Test count: 406 (was 378).
+- Test count: 407 (was 378).
 
 ## [0.4.1] — 2026-12-07
 

@@ -3,6 +3,60 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.5.0] — 2026-12-19
+
+### Added
+
+- **Loot pipeline (`safety.loot_hints`, default on)**: when a tool RESULT contains
+  high-precision credential shapes (`sk-`/`AKIA`/`gh[pousr]_`/Bearer tokens/PRIVATE
+  KEY headers — deliberately a strict subset of the redaction patterns), the pipeline
+  records one fact and files one hint so the planner can decide to follow up. Three
+  hard rules: **outputs only** (a result whose own tool arguments already matched is
+  skipped — a login test the model just performed is never "discovered" as fresh
+  loot), **no values** (the fact/hint carry the pattern kind and a content hash; the
+  secret value never enters node text or the event log), and **hint channel, not
+  intent injection** (the planner keeps its intent monopoly; automated hints rank
+  after operator hints in the rendered context, capped at 16 per run, deduped per
+  evidence hash).
+- **`ad_scan` tool (tool catalog 28 → 29)**: structured orchestration of netexec SMB
+  enumeration inside the sandbox container. **CIDR arguments are expanded inside the
+  tool and every address must pass `require_host` (fail-closed, culprits named)** —
+  closing the scope bypass where the terminal heuristic authorized only the literal
+  IP of `netexec smb 10.0.0.0/24` while the tool scanned all 254 addresses. Parses
+  `--json` JSONL into host/endpoint/share/user assets plus a summary fact; zero
+  parseable events (missing tool, format drift) is a loud failure, never an empty
+  "all fine"; 64-host cap per call; commands are built by the wrapper, no
+  free-form argument passthrough.
+- **Coverage view in the planner context**: a `## COVERAGE` section lists assets
+  that have no recorded probe attempt in the audit trail (one grouped SQL query per
+  render, no N+1; targets normalized across URL / host / host:port spellings), so
+  blind spots receive intents instead of repeat scans of what is already done.
+- **Packaging consistency tests**: README test badges/prose counts, version
+  coherence (pyproject / `__version__` / CITATION / README badges / footers), the
+  tool-catalog count in TOOLS.md/README, and SHA256SUMS coverage are now asserted
+  against the repo's actual state — the manual count drift classes of the 0.4.x
+  releases fail CI from now on. (The pre-existing packaging asset tests are kept
+  intact alongside.)
+
+### Changed
+
+- Hint rendering ranks operator hints before automated (loot) hints for the
+  limited `_MAX_HINTS` slots.
+- `configs/aria-x.example.toml` documents `safety.loot_hints`.
+- Asset kinds gained `share` and `user` (AD enumeration results), ordered between
+  `service` and `endpoint` in rendered contexts.
+- `public_dict()` exposes `safety.loot_hints` in the config allowlist.
+
+### Security
+
+- **Scope bypass fixed by design**: the `10.0.0.0/24`-style CIDR heuristic gap in
+  terminal-based scanning is closed for AD enumeration by wrapper-level, per-address
+  authorization before any command is built.
+- Loot pipeline values never persist: facts/hints carry kind + hash + evidence
+  pointer only; the redaction pipeline applies unchanged.
+
+- Test count: 400 (was 378).
+
 ## [0.4.1] — 2026-12-07
 
 ### Added

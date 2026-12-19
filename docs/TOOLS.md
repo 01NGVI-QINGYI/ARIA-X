@@ -16,7 +16,7 @@
 > 但它不是运行时沙箱。真正的隔离来自 `sandbox.backend`（Docker）与 `Scope`；
 > `critical` 目前没有内置工具使用。
 
-## 总表（28 个）
+## 总表（29 个）
 
 | 名称 | 风险 | Scope | 必需参数 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@
 | `web_probe` | medium | 是 | `base_url` | 小字典路径探测；软 404 基线 + robots/sitemap/HTML 端点候选入库 |
 | `web_search` | low | — | `query` | 外部研究搜索（非目标流量） |
 | `import_scan` | medium | — | `source` | 解析 nmap/-oX、nuclei/-jsonl、ffuf JSON 落库资产/发现；无网络流量 |
+| `ad_scan` | high | 是 | `hosts`, `module` | 容器内 netexec SMB 枚举；CIDR 展开逐地址授权（fail-closed）；JSON 回流 host/share/user 资产 |
 | `add_fact` | low | — | `title`, `body` | 黑板写入 fact |
 | `add_finding` | medium | — | `title`, `severity`, `body` | 黑板写入 finding + 证据 |
 | `add_asset` | low | — | `kind`, `value` | 资产图 upsert |
@@ -178,6 +179,17 @@ session_close(s_ab12cd34ef)
   返回的 `candidates` 里供 planner 直接派发意图；
 - 不是目录爆破器：字典很小，避免把演示变成噪声。
 
+### `ad_scan(hosts, module?)`
+
+- v0.5.0 新增。容器内 netexec 的结构化编排：`module` 当前支持 `smb`；
+- **CIDR 逐地址授权（fail-closed）**：`hosts` 接受列表、逗号串或 CIDR；范围在工具内展开为
+  单个地址，每个地址必须通过 `require_host`——任何越界地址导致整次调用拒绝并列出元凶，
+  修复了终端启发式只匹配字面 IP 的 `netexec smb 10.0.0.0/24` 式射界绕过；
+- 单次上限 64 主机；命令由 wrapper 构造，不接受自由参数透传；
+- 解析 `--json` JSONL 输出回流为 `host`/`endpoint`/`share`/`user` 资产 + 一条摘要事实；
+  零解析事件（工具缺失/格式漂移）是响亮失败而非空结果；
+- 解析失败、越界主机、超范围主机全部写入审计。
+
 ### `web_search(query, limit?, timeout?)`
 
 - 查询 DuckDuckGo HTML 端点，返回 title/url/snippet；
@@ -193,6 +205,16 @@ session_close(s_ab12cd34ef)
 - **零网络流量**：扫描器（如沙箱容器内的 nmap/nuclei/ffuf）由 `terminal_exec` 单独运行，
   本工具只负责把结构化结果回流入黑板，省 token 且 planner 可见；
 - 单次导入资产上限 200、finding 上限 50，超出部分计入 `skipped`。
+
+## Loot 管道（自动事实与提示）
+
+- v0.5.0 起默认开启（`safety.loot_hints = false` 可关闭）：工具**输出**命中高精度凭据形态
+  （sk- / AKIA / ghp_ / Bearer token / PRIVATE KEY 头）时自动生成一条事实 + 一条提示；
+- **只扫输出侧**：工具参数永不扫描；若调用参数本身已携带凭据（模型正在测试登录），
+  其回显结果被跳过——杜绝"发现自己在测的凭据"的循环自触发；
+- **值永不入库**：事实与提示只记录形态种类与内容哈希，明文仅存于证据文件；
+  逐证据去重，每次运行至多 16 条自动提示；
+- **走 hint 通道**：planner 保留唯一意图生成权；自动提示在上下文中排在操作者提示之后。
 
 ## 黑板与资产
 

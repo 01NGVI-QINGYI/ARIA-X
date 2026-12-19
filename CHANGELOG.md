@@ -3,6 +3,48 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.5.1] — 2026-12-19
+
+### Security
+
+- **Terminal CIDR / dash-range scope authorization (`check_command`)**: the
+  heuristic that guards `terminal_exec` and the PTY sessions only matched literal
+  IPs — `nmap 10.10.0.0/24` authorized the single address `10.10.0.0` while the
+  tool scanned all 254. CIDR tokens and nmap-style dash ranges
+  (`10.10.0.1-254`, full `a.b.c.d-a.b.c.d` form) are now authorized as RANGES,
+  fail-closed: deny-network overlap, loopback/private/public address-class flags
+  and full coverage by the authorized targets are checked with O(1) interval
+  arithmetic (`subnet_of`; no expansion of large networks — anything past the
+  small-range expand limit that is not a subnet of a declared network is
+  refused). Recognized URLs are stripped before range matching, so an
+  authorized `curl http://10.10.0.5/24` (path) is never mistaken for a network.
+  Ranges that straddle address classes (e.g. global→private) are refused
+  outright. This closes the same bypass class the `ad_scan` wrapper already
+  fixed, on the terminal entry point.
+
+### Added
+
+- **`aria-x doctor`: netexec availability check (non-fatal WARN)** — probes
+  `netexec`/`nxc` on the local PATH for the `local` backend; for `docker` it
+  only `image inspect`s the configured image (never pulls) and, when the image
+  exists locally, probes for netexec inside it. A missing netexec never fails
+  the doctor gate; it warns that `ad_scan` will fail at scan time.
+- **Loot detection shapes**: strict three-part JWT
+  (`eyJ…\.eyJ…\.<signature>` — never a bare `eyJ` prefix, which would misfire
+  on any Base64 JSON fragment), GitLab `glpat-`, Slack `xoxb-` and Google
+  `AIza` keys.
+
+### Fixed
+
+- **Redaction superset invariant enforced and extended**: every shape the loot
+  detector fires on is now provably redacted by the global `util.redact` before
+  reaching logs or context. Gaps closed in this pass: bare `Bearer <token>`
+  outside an `Authorization:` header, private-key headers, JWTs, and the new
+  token families. A regression test walks all loot kinds and asserts
+  detection ⇒ redaction for each.
+
+- Test count: 435 (was 407).
+
 ## [0.5.0] — 2026-12-19
 
 ### Added

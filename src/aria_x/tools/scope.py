@@ -32,6 +32,12 @@ from ..errors import ScopeViolation
 
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _URL = re.compile(r"https?://[^\s\"'<>]+", re.I)
+#: CIDR tokens and nmap-style last-octet dash ranges. Matched on URL-stripped
+#: text only: a path like http://h/24 must never be mistaken for a network.
+_CIDR = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b")
+#: ``10.10.0.1-254`` (last-octet nmap range) and full ``a.b.c.d-a.b.c.d`` forms.
+_DASH_RANGE = re.compile(
+    r"\b(?:\d{1,3}\.){3}\d{1,3}-(?:(?:\d{1,3}\.){3}\d{1,3}|\d{1,3})\b")
 
 # --- non-HTTP target extraction ------------------------------------------------
 # ``terminal_exec`` is a free-form shell. Extract the host each shell command
@@ -500,15 +506,30 @@ class Scope:
         """Best-effort check for explicit out-of-scope targets in a shell command.
 
         This is a guardrail, not a sandbox: the Docker sandbox is the enforcement
-        boundary for terminal work. We only flag literal IPs and URLs, which
-        catches the common accidental ``nmap 8.8.8.8`` mistake.
+        boundary for terminal work. We flag literal IPs, URLs, CIDR ranges and
+        nmap-style dash ranges, which catches the common accidental
+        ``nmap 8.8.8.8`` mistake — and closes the gap where
+        ``nmap 10.10.0.0/24`` used to authorize only the literal ``10.10.0.0``
+        while scanning all 254 addresses.
         """
         text = command or ""
         for url in _URL.findall(text):
             decision = self.authorize_url(url)
             if not decision.allowed:
                 return decision
-        for match in _IPV4.findall(text):
+        # URL paths must never be mistaken for ranges (curl http://10.10.0.5/24):
+        # strip every recognized URL before CIDR/dash matching. URLs themselves
+        # were authorized whole above.
+        stripped = _URL.sub(" ", text)
+        for cidr in _CIDR.findall(stripped):
+            decision = self._authorize_cidr(cidr)
+            if not decision.allowed:
+                return decision
+        for match in _DASH_RANGE.findall(stripped):
+            decision = self._authorize_dash_range(match)
+            if not decision.allowed:
+                return decision
+        for match in _IPV4.findall(stripped):
             try:
                 ip = ipaddress.ip_address(match)
             except ValueError:
@@ -521,6 +542,157 @@ class Scope:
             if not decision.allowed:
                 return decision
         return Decision(True, "no explicit out-of-scope literal found", command)
+
+    # -- range authorization (CIDR / dash) --------------------------------
+
+    #: Above this size a range that is not a subnet of a single declared CIDR
+    #: is refused outright instead of being expanded address-by-address.
+    _RANGE_EXPAND_LIMIT = 256
+
+    def _range_common(self, first: Any, last: Any, target: str) -> Decision | None:
+        """Shared fail-closed checks for an address range. None == allowed so far."""
+        def privateish(a: Any) -> bool:
+            return a.is_private or a.is_link_local or a.is_reserved
+        # A range straddling address classes is refused outright: an endpoint
+        # check cannot speak for the interior in that case.
+        if (first.is_loopback != last.is_loopback
+                or privateish(first) != privateish(last)
+                or first.is_global != last.is_global):
+            return Decision(False, f"range {target} spans address classes", target)
+        if first.is_loopback and not self.config.allow_loopback:
+            return Decision(False, f"range {target} includes loopback addresses", target)
+        if privateish(first) and not self.config.allow_private:
+            return Decision(False, f"range {target} includes private addresses", target)
+        if first.is_global and not self.allow_public_targets:
+            return Decision(False, f"range {target} includes public addresses", target)
+        # Endpoint checks alone miss ranges whose endpoints share a class but
+        # which straddle a reserved block in the middle (e.g. 9.0.0.1-11.0.0.1
+        # is global-global yet crosses the entire 10.0.0.0/8 private net).
+        # O(1) overlap against the reserved networks closes that gap.
+        if not self.config.allow_loopback:
+            for reserved in (("127.0.0.0/8", "::1/128"),):
+                for net_text in reserved:
+                    try:
+                        dnet = ipaddress.ip_network(net_text)
+                    except ValueError:
+                        continue
+                    if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):
+                        return Decision(False, f"range {target} overlaps reserved "
+                                               f"loopback network {dnet}", target)
+        if not self.config.allow_private:
+            for net_text in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                             "169.254.0.0/16", "100.64.0.0/10",
+                             "fc00::/7", "fe80::/10"):
+                try:
+                    dnet = ipaddress.ip_network(net_text)
+                except ValueError:
+                    continue
+                if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):
+                    return Decision(False, f"range {target} overlaps reserved "
+                                           f"private network {dnet}", target)
+        for dnet in self.deny_nets:
+            try:
+                if first.version == dnet.version and self._range_overlaps_net(first, last, dnet):
+                    return Decision(False, f"range {target} overlaps deny network {dnet}",
+                                    target, str(first), None, [str(first)])
+            except Exception:
+                continue
+        return None
+
+    @staticmethod
+    def _range_overlaps_net(first: Any, last: Any, dnet: Any) -> bool:
+        import ipaddress as _ipa
+        try:
+            net = _ipa.summarize_address_range(first, last)
+        except ValueError:
+            return True  # unparseable range: fail closed
+        return any(cidr.overlaps(dnet) for cidr in net)
+
+    def _range_covered(self, first: Any, last: Any, target: str) -> Decision | None:
+        """Full-coverage check: subnet_of a declared net, or small-range expansion."""
+        import ipaddress as _ipa
+        size = int(last) - int(first) + 1
+        for rule in self.net_rules:
+            if first.version == rule.version:
+                try:
+                    for cidr in _ipa.summarize_address_range(first, last):
+                        if not cidr.subnet_of(rule):
+                            break
+                    else:
+                        return None  # fully inside one declared network
+                except (ValueError, TypeError):
+                    continue
+        if size > self._RANGE_EXPAND_LIMIT:
+            return Decision(False, f"range {target} ({size} addresses) is not fully "
+                                   f"covered by the authorized targets", target)
+        current = first
+        while int(current) <= int(last):
+            text = str(current)
+            if not self._matches_host_or_net(text, None, [text]):
+                return Decision(False, f"range {target} includes unauthorized address {text}",
+                                target, text, None, [text])
+            current = current + 1
+        return None
+
+    def _authorize_cidr(self, token: str) -> Decision:
+        """O(1) authorization of a CIDR token: deny overlap + flags via the
+        endpoints + full coverage (subnet_of, or small-range expansion)."""
+        try:
+            net = ipaddress.ip_network(token, strict=False)
+        except ValueError:
+            # Not a valid CIDR after all (e.g. an oversized octet); let the
+            # literal-IP loop below judge the address part.
+            return Decision(True, "not a valid CIDR", token)
+        decision = self._range_common(net.network_address, net.broadcast_address, token)
+        if decision is not None:
+            return decision
+        decision = self._range_covered(net.network_address, net.broadcast_address, token)
+        if decision is not None:
+            return decision
+        return Decision(True, "range fully covered by authorized targets", token,
+                        str(net.network_address), None, [str(net.network_address)])
+
+    def _authorize_dash_range(self, token: str) -> Decision:
+        """Authorization of an nmap-style dash range (``10.10.0.1-254`` or the
+        full ``a.b.c.d-a.b.c.d`` form). Small ranges only: anything larger than
+        _RANGE_EXPAND_LIMIT that is not a subnet of a declared net is refused."""
+        import ipaddress as _ipa
+        raw = token.replace(" ", "")
+        left, _, right = raw.partition("-")
+        try:
+            start = _ipa.ip_address(left.split("/")[0])
+        except ValueError:
+            return Decision(True, "dash range not parseable as addresses", token)
+        if "." in right:  # full a.b.c.d-a.b.c.d form
+            try:
+                end = _ipa.ip_address(right)
+            except ValueError:
+                return Decision(True, "dash range end not parseable", token)
+            if end.version != start.version or int(end) < int(start):
+                return Decision(False, f"invalid dash range {token}", token)
+        else:  # last-octet form: 10.10.0.1-254
+            try:
+                delta = int(right)
+            except ValueError:
+                return Decision(True, "dash range suffix not numeric", token)
+            if not 0 <= delta <= 255:
+                return Decision(False, f"invalid dash range {token}", token)
+            base = int(start) - (int(start) & 0xFF)  # same first three octets
+            end_int = base + delta
+            if end_int < int(start):
+                return Decision(False, f"invalid dash range {token} (end before start)", token)
+            try:
+                end = _ipa.ip_address(end_int)
+            except ValueError:
+                return Decision(False, f"dash range {token} exceeds the /24 boundary", token)
+        decision = self._range_common(start, end, token)
+        if decision is not None:
+            return decision
+        decision = self._range_covered(start, end, token)
+        if decision is not None:
+            return decision
+        return Decision(True, "range fully covered by authorized targets", token,
+                        str(start), None, [str(start)])
 
     def _command_host_candidates(self, command: str) -> list[tuple[str, int | None]]:
         """Extract hostnames a shell command would contact, one sub-command at a time.

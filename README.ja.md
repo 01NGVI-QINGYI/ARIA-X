@@ -22,7 +22,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.5.0-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.5.1-orange">
 </p>
 
 ---
@@ -69,7 +69,7 @@ flowchart LR
     EX --> OUT
 ```
 
-## 主な機能（v0.5.0）
+## 主な機能（v0.5.1）
 
 - **デュアルグラフによる状態管理**：探索ノード・エッジと資産・アンカーを SQLite に保存し、事実・仮説・発見事項を追跡します。
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
@@ -147,7 +147,7 @@ targets = ["127.0.0.1"]
 
 [llm]
 provider = "openai"
-model = "deepseek-chat"
+model = "deepseek-flash"
 base_url = "https://api.deepseek.com/v1"
 ```
 
@@ -208,7 +208,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
-| [CHANGELOG.md](CHANGELOG.md) | v0.3.0 の変更履歴（セキュリティ強化・SSE 認証移行・三言語対応など） |
+| [CHANGELOG.md](CHANGELOG.md) | v0.5.x の変更履歴（Loot パイプライン・AD スキャン・カバレッジ表示・セキュリティ強化など） |
 
 ## ライセンスと謝辞
 
@@ -217,5 +217,5 @@ ARIA-X は **AGPL-3.0-or-later** で公開されています。詳細は [LICENS
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.5.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
+  <sub>ARIA-X v0.5.1 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
 </p>

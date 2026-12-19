@@ -14,6 +14,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -620,6 +621,43 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         )
     else:
         check("sandbox", True, config.sandbox.backend)
+
+    # netexec availability for ad_scan — non-fatal WARN. Never pulls images.
+    try:
+        if config.sandbox.backend == "local":
+            found = shutil.which("netexec") or shutil.which("nxc")
+            check("netexec", True, "local PATH" if found else "not found",
+                  hard=False,
+                  warning=None if found else (
+                      "netexec/nxc not found on PATH; ad_scan will fail at scan "
+                      "time (install netexec or use the docker sandbox with an "
+                      "image that ships it)"))
+        elif config.sandbox.backend == "docker":
+            docker_bin = config.sandbox.docker_binary or "docker"
+            image = config.sandbox.image
+            inspect = subprocess.run([docker_bin, "image", "inspect", image],
+                                     capture_output=True, text=True, timeout=15)
+            if inspect.returncode != 0:
+                check("netexec", True, f"image {image} not present locally "
+                                      f"(check skipped, no pull performed)", hard=False,
+                      warning="sandbox image not present locally; netexec could not be "
+                              "probed (doctor never pulls images); ad_scan requires "
+                              "netexec or nxc inside the image")
+            else:
+                probe = subprocess.run(
+                    [docker_bin, "run", "--rm", image,
+                     "sh", "-lc", "command -v netexec || command -v nxc"],
+                    capture_output=True, text=True, timeout=30)
+                found = probe.returncode == 0
+                check("netexec", True,
+                      f"{image}: " + (probe.stdout.strip() or "not found"),
+                      hard=False,
+                      warning="" if found else (
+                          "netexec/nxc not found in the sandbox image; ad_scan "
+                          "requires it (extend the image or install netexec)"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        check("netexec", True, f"probe unavailable ({type(exc).__name__})", hard=False,
+              warning=f"netexec probe failed: {exc}; ad_scan availability unverified")
 
     if args.llm:
         try:

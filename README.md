@@ -26,8 +26,20 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
   <img alt="tests" src="https://img.shields.io/badge/tests-480%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.6.5-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
 </p>
+
+---
+
+## 最新更新（v0.7.0）
+
+本次 **v0.7.0** 是面向 Web 控制台体验与控制面能力的重大升级（完整演进见 [CHANGELOG.md](CHANGELOG.md)）：
+
+- **全新浅/深双主题三栏离线 Web 控制台**：固定三栏桌面布局（像素居中折叠侧栏、Container-Query 自适应主工作区、右侧实时指挥抽屉），支持浏览器语言自动识别（`zh-CN` / `ja` / `en`）与左下角快捷语言/主题切换，零 CDN、纯原生 DOM。
+- **左侧栏「导入 AI」运行时模型配置**：内置 DeepSeek、GLM、MiniMax、Kimi、Qwen、OpenAI、Anthropic、Ollama、Mock 官方厂商预设与可点击模型芯片，支持按角色模型配置及 TOML/JSON/`.env` 片段快速粘贴；API Key 仅驻留服务端内存，不回显不落盘（`POST /api/config/llm`）。
+- **覆盖度与多跳攻击链视图（`Coverage & Chains`）**：新增 `GET /api/projects/{id}/coverage` 控制面接口，实时展示资产探测覆盖率圆环、未探测资产优先清单与可点击跳转图谱的多跳攻击链叙事。
+- **大字号直缩放探索图谱 & 实时 SSE 指挥抽屉**：探索图谱支持光标锚定滚轮缩放、拖拽平移与无闪烁原位血缘高亮；右侧抽屉整合置顶审批队列、SSE 实时流入场动效与底部引导指令框（Human Hint），并新增 Web 断点续跑接口（`POST /api/projects|runs/{id}/resume`）。
+- **承接 v0.6.0 安全研究能力**：包含 `ad_scan` LDAP/Kerberos、`import_impacket`、三重门控 `credential_test`、报告多跳攻击链组合、黑板分级压缩与 Prompt Injection 启发式标记（`safety.injection_markers`）。
 
 ---
 
@@ -114,12 +126,12 @@ ARIA-X 将上下文感知的智能体推理与结构化状态管理、工具执�
 - **多后端隔离终端**：支持 `local`、`docker` 与 `mock` 三种沙箱后端；示例配置与 `aria-x init` 生成的模板预设 `sandbox.network = "none"`（`SandboxConfig` 程序内置默认值为 `"bridge"`）。
 - **分级审批门**：当 `safety.approval = "ask"` 时，`high` / `critical` 风险工具会生成审批记录并阻塞等待人工确认；`deny` 直接拒绝；`auto` 放行但依然受 Scope 与命令策略约束。
 - **结构化证据链报告**：每次运行在 `runs/<run_id>/` 下生成 `report.md`、`report.html` 与 `findings.json`，并与 SQLite 状态图、JSONL 事件流及审计表一一对应。
-- **零 CDN 本地控制台**：内置基于原生 HTML/CSS/JS 与 SSE 实时事件流的本地 Web 控制台（默认仅绑定 `127.0.0.1:8787`，支持 Bearer Token 认证）。
-- **AD/内网探测与 Loot 管道（v0.5.0）**：`ad_scan` 将 CIDR 展开为逐地址授权（fail-closed）后经容器内 netexec 枚举 SMB，输出回流为 host/share/user 资产；Loot 管道在工具输出命中高精度凭据形态时自动生成事实与提示（值永不入库，操作者提示优先级高于自动提示）；覆盖度视图向 Planner 展示从未探测过的资产。
+- **全新浅/深双主题零 CDN 本地控制台（v0.7.0）**：内置原生 HTML/CSS/JS 三栏离线控制台（默认仅绑定 `127.0.0.1:8787`，支持 Bearer Token 认证），提供浏览器语言自动识别（`zh-CN` / `ja` / `en`）与左下角快捷语言/主题切换、左侧栏「导入 AI」运行时模型弹窗、覆盖度与多跳攻击链视图、大字号直缩放探索图谱、实时 SSE 指挥抽屉（审批队列 + Human Hint）与 Web 断点续跑；报告渲染器 `aria_x.report.render` 同步支持 `en` / `zh-CN` / `ja` 三语固定模板（CLI 与 Demo 默认英文）。
+- **AD 套件延续、多跳攻击链与凭据验证（v0.6.0）**：`ad_scan` 扩展 LDAP 匿名绑定与 Kerberos 88 探测；`import_impacket` 零流量解析 secretsdump/getuserspns（哈希值全程脱敏）；`credential_test` 采用三重门控（配置显式开启 + `ask` 审批 + 每主机 5 次锁定）；报告自动组合多跳攻击链；黑板分级压缩与 Prompt Injection 启发式标记（`safety.injection_markers`）。
+- **AD/内网探测与 Loot 管道（v0.5.0–v0.5.1）**：`ad_scan` 将 CIDR 展开为逐地址授权（fail-closed）后经容器内 netexec 枚举 SMB，输出回流为 host/share/user 资产；Loot 管道在工具输出命中高精度凭据形态（含 JWT / GitLab / Slack / Google 等）时自动生成事实与提示（值永不入库，操作者提示优先级高于自动提示）；终端命令同步支持 CIDR/区间级授权检查。
 - **扫描结果回流（v0.4.0）**：`import_scan` 将 nmap / nuclei / ffuf 的结构化输出解析入库（资产、低置信度发现与摘要事实），扫描本身仍由沙箱容器内的成熟工具执行，本工具零网络流量。
-- **状态化 HTTP 会话（v0.4.0）**：`http_request` 支持命名 Cookie 会话（值全程脱敏、双账号越权对比）、`follow_redirects` 首跳控制与越界重定向截停取证。
+- **状态化 HTTP 会话与认证后探测（v0.4.0–v0.4.1）**：`http_request` 与 `web_probe` 支持命名 Cookie 会话（值全程脱敏、双账号越权对比）、软 404 归一化、`follow_redirects` 首跳控制与越界重定向截停取证。
 - **交互式 PTY 会话（v0.1.1）**：新增 `session_open`、`session_send`、`session_read`、`session_close`、`session_list`，用于在本机隔离实验环境中驱动需要持续终端交互的程序；创建会话和发送输入均为高风险操作，必须经过命令策略、Scope 校验与审批门。每次运行最多 4 个并发会话，空闲会话会被清理；详情见 [更新日志](CHANGELOG.md)。
-- **三语 Web 控制台与三语报告模板（v0.2.0）**：Web 控制台支持在 Settings 中切换 `English` / `简体中文` / `日本語`（默认英文，仅更新界面展示标签并保存在浏览器 `localStorage`，不改写报告正文）；报告渲染器 `aria_x.report.render` 支持显式 `en` / `zh-CN` / `ja` 固定文案模板，同时现有 CLI 与 Demo 入口默认仍生成英文固定文案报告。
 
 ---
 
@@ -401,9 +413,9 @@ ARIA-X 将目标范围控制、风险操作审批和运行审计融入工具执�
 ### 2. 当前版本的设计定位
 - **模型推理与证据相结合**：模型负责提出探索方向，工具输出与记录的证据支撑发现；复杂结论仍需研究者核验。
 - **分层执行控制**：`CommandPolicy` 提供启发式命令过滤；进程级隔离可使用 Docker 后端（示例配置与 `aria-x init` 模板预设 `network = "none"`，程序内置默认值为 `bridge`）。命令过滤本身不等于操作系统沙箱。
-- **专注本地研究**：SQLite WAL 适用于单机实验和小规模协作；分布式集群调度不属于 v0.6.5 的实现范围。
+- **专注本地研究**：SQLite WAL 适用于单机实验和小规模协作；分布式集群调度不属于 v0.7.0 的实现范围。
 - **面向验证的工具集**：内置工具聚焦受控验证、状态管理与报告，不打包独立漏洞利用载荷或第三方扫描器。
-- **明确的演进方向**：专用 Prompt Injection 分类器尚未实现；中断或预算耗尽的运行可用 `aria-x run --resume` 继续，相关计划见 [开发路线图](docs/ROADMAP.md)。
+- **明确的演进方向**：一阶段 Prompt Injection 启发式标记已通过 `safety.injection_markers` 提供（专用分类器仍在路线图中）；中断或预算耗尽的运行可通过 `aria-x run --resume` 或 Web 控制台续跑，相关计划见 [开发路线图](docs/ROADMAP.md)。
 
 完整的威胁模型与安全披露流程见 [docs/SECURITY.md](docs/SECURITY.md)，演进路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
@@ -411,18 +423,36 @@ ARIA-X 将目标范围控制、风险操作审批和运行审计融入工具执�
 
 ## 控制台预览与报告产物
 
-本地 Web 控制台以原生 HTML/CSS/JS 构建，默认监听 `127.0.0.1`，通过 SSE 展示实时运行状态。以下截图来自离线端到端演示（`./aria-x demo`）：
+v0.7.0 重构后的本地 Web 控制台基于原生 HTML/CSS/JS 构建（零 CDN、纯 DOM 渲染），默认监听 `127.0.0.1:8787`，支持**浅色 / 深色双主题**、**中 / 英 / 日三语自动识别与切换**以及 SSE 实时事件流。以下截图均采集自隔离本地实验环境的合成数据（`10.10.0.0/28`、`*.lab.test`，不含任何真实目标或凭据）：
+
+**1. 总览工作台（浅色主题）** — 固定三栏桌面壳层：左侧「导入 AI」与评估切换、中间 8 项实时指标 / 运行控制与续跑 / 五维预算进度条、右侧实时 SSE 指挥抽屉（置顶审批队列与底部 Human Hint 引导框）：
 
 <p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X 控制台总览：运行状态、预算、任务与审批队列" width="100%">
+  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 控制台总览（浅色主题）：三栏布局、导入 AI、运行控制、预算监控与实时 SSE 指挥抽屉" width="100%">
 </p>
 
-<p align="center">
-  <img src="assets/console-findings.png" alt="ARIA-X 发现列表：路径边界问题与证据锚点" width="100%">
-</p>
+**2. 探索图谱（深色主题）** — 大字号分层卡片（`goal → intent → fact → finding`），支持滚轮光标锚定缩放、拖拽平移、点击节点即时高亮上下游血缘与右侧详情检查器：
 
 <p align="center">
-  <img src="assets/console-graph.png" alt="ARIA-X 探索图：goal → intent → fact → finding 分层" width="100%">
+  <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 探索图谱（深色主题）：大字号分层卡片、直缩放与血缘高亮检查器" width="100%">
+</p>
+
+**3. 覆盖度与攻击链视图（`Coverage & Chains`）** — 实时资产探测覆盖率圆环、优先置顶的未探测资产筛选清单，以及可一键定位图谱节点的多跳证据攻击链组合：
+
+<p align="center">
+  <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 覆盖度与攻击链视图：资产覆盖率圆环、未探测筛选与多跳攻击链" width="100%">
+</p>
+
+**4. 安全发现与证据锚点** — 按严重度排序的发现列表、CVSS/置信度详情、元数据与「在血缘图谱定位」快捷跳转：
+
+<p align="center">
+  <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 安全发现视图：严重度筛选、发现详情与图谱定位" width="100%">
+</p>
+
+**5. 导入 AI 模型配置弹窗** — 内置 DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock 官方预设与模型芯片，支持按角色配置、片段粘贴解析与一键复制 TOML，API Key 仅驻留内存不落盘：
+
+<p align="center">
+  <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 导入 AI 模型弹窗：多厂商预设、模型芯片与内存级 API Key 配置" width="100%">
 </p>
 
 每次运行结束后，会在 `runs/<run_id>/` 下生成三份结构化产物：
@@ -437,13 +467,13 @@ ARIA-X 将目标范围控制、风险操作审批和运行审计融入工具执�
 ### Docker 运行
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.6.5 .
+docker build -f docker/Dockerfile -t aria-x:0.7.0 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 \
   --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
-  aria-x:0.6.5
+  aria-x:0.7.0
 ```
 
 容器镜像仅包含 ARIA-X 标准库核心代码，不打包任何第三方扫描器。使用 `docker/docker-compose.yml` 启动时，必须显式设置非空环境变量 `ARIA_X_AUTH_TOKEN`（未设置或为空将拒绝启动）。详细部署说明见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
@@ -554,5 +584,5 @@ ARIA-X 将 **ARTEX、Cairn 与 PentAGI** 的架构思想整合到独立的 Pytho
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.6.5 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
+  <sub>ARIA-X v0.7.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
 </p>

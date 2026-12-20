@@ -1,4 +1,4 @@
-/* ARIA-X v0.6.5 Console — ARIA-X Light/Dark Design System · Zero CDN · Pure CSS */
+/* ARIA-X v0.7.0 Console — ARIA-X Light/Dark Design System · Zero CDN · Pure CSS */
 
 @property --ax-hint-angle {
   syntax: "<angle>";
@@ -1120,7 +1120,7 @@ html, body {
 .graph-nbr button:hover { background: var(--d-surface-hover); border-color: var(--d-accent); color: var(--d-accent); }
 
 /* ==========================================================================
-   Coverage & Attack Chains Panel (v0.6.5 Scheme A)
+   Coverage & Attack Chains Panel (v0.7.0 Scheme A)
    ========================================================================== */
 .cov-hero {
   display: flex; align-items: center; flex-wrap: wrap; gap: 18px;

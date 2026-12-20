@@ -1,4 +1,4 @@
-"""v0.6.5 Web Console & Scheme A backend endpoint tests."""
+"""v0.7.0 Web Console & Scheme A backend endpoint tests."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def _http_json(
         return exc.code, json.loads(raw) if raw else {}
 
 
-class V065BackendApiTests(unittest.TestCase):
+class V070BackendApiTests(unittest.TestCase):
     def _make_server(self, *, token: str = "", active: bool = False):
         tmp = tempfile.TemporaryDirectory()
         cfg = AriaXConfig(data_dir=tmp.name, runs_dir=str(Path(tmp.name) / "runs"))
@@ -109,7 +109,7 @@ class V065BackendApiTests(unittest.TestCase):
 
         return base, cfg, store, eng, cleanup
 
-    def test_route_log_normalization_covers_v065_endpoints(self) -> None:
+    def test_route_log_normalization_covers_v070_endpoints(self) -> None:
         self.assertEqual(_normalize_log_path("/api/config/llm"), "/api/config/llm")
         self.assertEqual(_normalize_log_path("/api/projects/p123/coverage"), "/api/projects/{project_id}/coverage")
         self.assertEqual(_normalize_log_path("/api/projects/p123/resume"), "/api/projects/{project_id}/resume")
@@ -315,7 +315,7 @@ class V065BackendApiTests(unittest.TestCase):
             cleanup()
 
 
-class V065WebConsoleStaticAndVmTests(unittest.TestCase):
+class V070WebConsoleStaticAndVmTests(unittest.TestCase):
     def test_zero_cdn_no_studio_and_no_openai_compat_in_console(self) -> None:
         html = INDEX_HTML.read_text(encoding="utf-8")
         css = STYLE_CSS.read_text(encoding="utf-8")
@@ -337,7 +337,7 @@ class V065WebConsoleStaticAndVmTests(unittest.TestCase):
             self.assertIsNone(re.search(r"drug[-_ ]?x", content, re.IGNORECASE),
                               f"{label} must not reference external project names")
 
-        # Core v0.6.5 UI anchors present
+        # Core v0.7.0 UI anchors present
         for anchor in ('id="btn-ai-import"', 'id="ai-modal"', 'id="create-modal"', 'id="panel-coverage"', 'id="ax-hint-dock"'):
             self.assertIn(anchor, html)
 
@@ -400,10 +400,10 @@ const ctx = {
   console, encodeURIComponent, decodeURIComponent, Set, Map, Array, Object, String, Number, Boolean, Date, Math, JSON, Error, Promise,
 };
 vm.runInNewContext(i18nCode, ctx);
-const patched = appCode.replace(/\}\)\(\);\s*$/, "  globalThis.__V065__ = { state, setTheme, renderCoverage, parseAiSnippet, buildLlmToml, zoomGraph, fitGraph };\n})();");
+const patched = appCode.replace(/\}\)\(\);\s*$/, "  globalThis.__V070__ = { state, setTheme, renderCoverage, parseAiSnippet, buildLlmToml, zoomGraph, fitGraph };\n})();");
 vm.runInNewContext(patched, ctx);
 
-const api = ctx.__V065__;
+const api = ctx.__V070__;
 assert.strictEqual(api.state.theme, "light");
 api.setTheme("dark");
 assert.strictEqual(api.state.theme, "dark");
@@ -436,14 +436,14 @@ api.zoomGraph(1.5);
 assert.strictEqual(byId["graph-zoom-pct"].textContent, "150%");
 api.fitGraph();
 assert.strictEqual(byId["graph-zoom-pct"].textContent, "100%");
-console.log("V065_CONSOLE_VM_OK");
+console.log("V070_CONSOLE_VM_OK");
 """
         proc = subprocess.run(
             [NODE, "-e", script, str(I18N_JS), str(APP_JS)],
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
-        self.assertIn("V065_CONSOLE_VM_OK", proc.stdout)
+        self.assertIn("V070_CONSOLE_VM_OK", proc.stdout)
 
 
 if __name__ == "__main__":

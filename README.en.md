@@ -26,8 +26,20 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
   <img alt="tests" src="https://img.shields.io/badge/tests-480%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.6.5-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
 </p>
+
+---
+
+## What's New in v0.7.0
+
+**v0.7.0** is a major upgrade to ARIA-X's local Web Console and HTTP control plane (full history in [CHANGELOG.md](CHANGELOG.md)):
+
+- **Redesigned Light & Dark Three-Column Offline Console**: Fixed three-column desktop shell (pixel-centered collapsible sidebar, Container-Query responsive workspace, and live right command drawer), with browser language auto-detection (`zh-CN` / `ja` / `en`), bottom-left language & theme switches, zero CDN, and pure DOM rendering.
+- **Left-Sidebar Import AI Runtime Configuration**: Built-in official provider presets (`DeepSeek`, `GLM`, `MiniMax`, `Kimi`, `Qwen`, `OpenAI`, `Anthropic`, `Ollama`, `Mock`) with clickable model chips, per-role overrides, and TOML/JSON/`.env` quick-paste parsing; API keys stay strictly in server runtime memory (`POST /api/config/llm`).
+- **Coverage & Attack Chains View (`Coverage & Chains`)**: New `GET /api/projects/{id}/coverage` endpoint powers a live asset-probing coverage ring, unprobed-first asset filters, and clickable multi-hop attack chain cards that jump straight to Graph nodes.
+- **Enlarged Direct-Zoom Exploration Graph & Live SSE Command Drawer**: Cursor-anchored wheel zoom, drag-to-pan, and flicker-free in-place lineage highlighting in the graph; pinned approval queue, animated SSE live stream, orbiting-border Human Hint command dock, and background resume APIs (`POST /api/projects|runs/{id}/resume`).
+- **Builds on v0.6.0 Capabilities**: `ad_scan` LDAP/Kerberos modules, `import_impacket`, triple-gated `credential_test`, report attack-chain composition, tiered blackboard compaction, and phase-1 prompt-injection markers (`safety.injection_markers`).
 
 ---
 
@@ -114,12 +126,12 @@ ARIA-X combines context-aware agent reasoning with explicit state, execution pol
 - **Isolated Terminal Backends**: Supports `local`, `docker`, and `mock` sandboxes; the example config and `aria-x init` template set `sandbox.network = "none"` (while the in-code `SandboxConfig` default is `"bridge"`).
 - **Configurable Approval Gate**: With `safety.approval = "ask"`, `high` and `critical` tools record an approval request and block for human confirmation; `deny` rejects them outright; `auto` executes them within Scope and command-policy boundaries.
 - **Evidence-Backed Reports**: Each run writes `report.md`, `report.html`, and `findings.json` under `runs/<run_id>/`, backed by SQLite state, a JSONL event stream, and an audit table.
-- **Zero-CDN Local Web Console**: Built-in SPA served on `127.0.0.1:8787` by default, streaming live updates over Server-Sent Events (SSE) with optional Bearer token authentication.
-- **AD probing & loot pipeline (v0.5.0)**: `ad_scan` expands CIDRs into per-address authorization (fail-closed) and runs netexec SMB enumeration in the container, flowing host/share/user assets into the graph; the loot pipeline turns high-precision credential shapes in tool OUTPUT into a fact plus a hint (values never persisted; operator hints outrank automated ones); a coverage view shows the planner which assets were never probed.
+- **Redesigned Light/Dark Zero-CDN Local Web Console (v0.7.0)**: Native HTML/CSS/JS three-column SPA bound to `127.0.0.1:8787` by default with optional Bearer token auth, browser auto-language (`zh-CN` / `ja` / `en`) and bottom-left language/theme controls, left-sidebar Import AI modal, Coverage & Attack Chains tab, direct-zoom Exploration Graph, live SSE tactical drawer (Approval Queue + Human Hint), and web checkpoint resume; `aria_x.report.render` also supports `en` / `zh-CN` / `ja` report templates (CLI/Demo default to English).
+- **AD Suite Continuation, Attack Chains & Opt-in Credential Testing (v0.6.0)**: `ad_scan` adds LDAP anonymous bind and Kerberos port 88 probing; `import_impacket` ingests secretsdump/getuserspns with zero network traffic and redacted hashes; `credential_test` enforces triple gating (config flag + `ask` approval + 5-failure lockout); reports compose multi-hop attack chains; tiered blackboard compaction and phase-1 prompt-injection markers (`safety.injection_markers`).
+- **AD Probing & Loot Pipeline (v0.5.0–v0.5.1)**: `ad_scan` expands CIDRs into per-address authorization (fail-closed) and runs netexec SMB enumeration in the container, flowing host/share/user assets into the graph; the loot pipeline turns high-precision credential shapes (including JWT / GitLab / Slack / Google) in tool OUTPUT into a fact plus a hint (values never persisted; operator hints outrank automated ones); terminal commands also enforce CIDR/dash-range scope checks.
 - **Scan Ingestion (v0.4.0)**: `import_scan` parses nmap / nuclei / ffuf structured output into assets, low-confidence findings and a summary fact; scanning itself stays with mature tools inside the sandbox container, and the tool performs zero network traffic.
-- **Stateful HTTP Sessions (v0.4.0)**: `http_request` supports named cookie sessions (values redacted end-to-end, dual-account authorization differentials), `follow_redirects` first-hop control and graceful out-of-scope redirect evidence.
+- **Stateful HTTP Sessions & Authenticated Probing (v0.4.0–v0.4.1)**: `http_request` and `web_probe` support named cookie sessions (values redacted end-to-end, dual-account authorization differentials), soft-404 normalization, `follow_redirects` first-hop control, and graceful out-of-scope redirect evidence.
 - **Interactive PTY Sessions (v0.1.1)**: `session_open`, `session_send`, `session_read`, `session_close`, and `session_list` support programs requiring persistent terminal interaction inside isolated local labs. Starting a session and sending input are high-risk actions subject to command policy, Scope checks, and approval gates. Sessions are capped at four concurrent instances per run, with idle cleanup; see the [changelog](CHANGELOG.md).
-- **Trilingual Web Console & Report Templates (v0.2.0)**: The Web Console supports switching between `English`, `简体中文`, and `日本語` in Settings (defaulting to English; display-only preference stored in `localStorage` without altering report bodies). `aria_x.report.render` also supports explicit `en`, `zh-CN`, and `ja` fixed-copy templates while existing CLI/Demo entry points continue defaulting to English report copy.
 
 ---
 
@@ -401,7 +413,7 @@ ARIA-X integrates target scoping, risk-based approvals, and execution auditing i
 ### 2. Current Design Scope
 - **Model reasoning backed by evidence**: LLMs guide exploration, while inspectable tool outputs and recorded evidence support findings. Researchers should verify complex conclusions.
 - **Layered execution controls**: `CommandPolicy` applies heuristic command filtering. For process isolation, use the Docker backend (example config and `aria-x init` template set `network = "none"`; the in-code `SandboxConfig` default is `"bridge"`); command filtering alone is not an OS-level sandbox.
-- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.6.5 feature set.
+- **Focused on local research**: SQLite WAL persistence supports local experiments and small-team workflows. Distributed scheduling is outside the v0.7.0 feature set.
 - **Purpose-built orchestration**: The built-in toolkit focuses on scoped validation, state management, and reporting rather than bundling exploit payloads or third-party scanners.
 - **Clear development roadmap**: Prompt-injection marker detection (phase 1) ships via `safety.injection_markers`; interrupted engagements can be continued via `aria-x run --resume` or the Web Console; see [Roadmap](docs/ROADMAP.md).
 
@@ -411,18 +423,36 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and vulnerabi
 
 ## Console Previews & Report Artifacts
 
-The local web console uses native HTML/CSS/JS, binds to `127.0.0.1` by default, and streams live run activity through SSE. The screenshots below are from the offline demo (`./aria-x demo`):
+The redesigned v0.7.0 local web console is built with native HTML/CSS/JS (zero CDN, DOM-safe), binds to `127.0.0.1:8787` by default, and supports **Light & Dark themes**, **automatic `en` / `zh-CN` / `ja` detection**, and live SSE streaming. All screenshots below were captured from an isolated local lab using synthetic data (`10.10.0.0/28`, `*.lab.test` — no real targets or secrets):
+
+**1. Overview Workspace (Light Theme)** — Fixed three-column shell with left-sidebar `Import AI`, live KPIs, Run Control & Resume, five-dimension Budget bars, and right Live Command drawer (pinned Approval Queue, SSE Live Stream, and Human Hint dock):
 
 <p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X console overview: run state, budget, tasks, and approval queue" width="100%">
+  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 console overview (Light theme): three-column workspace, Import AI, run control, budgets, and live SSE command drawer" width="100%">
 </p>
 
-<p align="center">
-  <img src="assets/console-findings.png" alt="ARIA-X findings view: path boundary finding with evidence anchors" width="100%">
-</p>
+**2. Exploration Graph (Dark Theme)** — Enlarged layered cards (`goal → intent → fact → finding`) with cursor-anchored wheel zoom, drag-to-pan, in-place lineage highlighting, and populated Node Inspector:
 
 <p align="center">
-  <img src="assets/console-graph.png" alt="ARIA-X exploration graph: goal → intent → fact → finding layers" width="100%">
+  <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 exploration graph (Dark theme): enlarged layered nodes, direct zoom, and active lineage inspector" width="100%">
+</p>
+
+**3. Coverage & Attack Chains View** — Live asset-probing coverage ring, unprobed-first asset filters, and clickable multi-hop attack chain cards linked directly to Graph nodes:
+
+<p align="center">
+  <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 coverage and attack chains view: coverage ring, unprobed filters, and multi-hop chain" width="100%">
+</p>
+
+**4. Findings & Evidence Anchors** — Severity-ranked findings table, CVSS/confidence metadata, and one-click `Locate in Graph →` navigation:
+
+<p align="center">
+  <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 findings view: severity filter, detail inspector, and graph link" width="100%">
+</p>
+
+**5. Runtime AI Model Import Modal** — Official presets for DeepSeek, GLM, MiniMax, Kimi, Qwen, OpenAI, Anthropic, Ollama, and Mock with clickable model chips, per-role overrides, TOML export, and memory-only API keys:
+
+<p align="center">
+  <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI modal: vendor presets, model chips, and runtime-memory API key config" width="100%">
 </p>
 
 Every run writes three self-contained artifacts to `runs/<run_id>/`:
@@ -437,13 +467,13 @@ Every run writes three self-contained artifacts to `runs/<run_id>/`:
 ### Docker
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.6.5 .
+docker build -f docker/Dockerfile -t aria-x:0.7.0 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 \
   --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
-  aria-x:0.6.5
+  aria-x:0.7.0
 ```
 
 The container image packages only ARIA-X's Python standard-library core without third-party scanners. Deploying with `docker/docker-compose.yml` requires an explicit non-empty `ARIA_X_AUTH_TOKEN` (Compose fails fast if unset or empty). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
@@ -554,5 +584,5 @@ This software is provided **"AS IS"**, without warranty of any kind, express or 
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.6.5 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
+  <sub>ARIA-X v0.7.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
 </p>

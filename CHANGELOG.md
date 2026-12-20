@@ -3,7 +3,7 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
-## [0.6.5] — 2026-12-20
+## [0.7.0] — 2026-12-20
 
 ### Added
 
@@ -21,6 +21,7 @@ change, but persisted schema changes will include a migration note.
 ### Changed
 
 - Updated `configs/aria-x.example.toml` provider comments to current flagship models (`deepseek-flash`, `deepseek-v4-pro`, `glm-5.4`, `MiniMax-M4`, `claude-sonnet-5-5`, `gpt-6.3-astra`, `qwen4`).
+- Refreshed all console screenshots in `assets/` from the redesigned v0.7.0 Web Console (Light & Dark themes, Overview, Exploration Graph, Coverage & Attack Chains, Findings, and Import AI modal) and added opening v0.7.0 release highlights to `README.md`, `README.en.md`, and `README.ja.md`.
 - Test count: 480 (was 472).
 
 ## [0.6.0] — 2026-12-19

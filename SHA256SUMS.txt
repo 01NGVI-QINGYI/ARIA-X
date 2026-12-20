@@ -127,10 +127,10 @@ ad7c9f6bc8c64520ccdacdee9983ef4eaf3ba37dee05796eac9ade06ece0236b  ./src/aria_x/t
 6427b7d9056303f88fbe3bf26fcfcaebc10d3996cc5f190ece2e046454e11f48  ./src/aria_x/tools/session.py
 2aa798b9e6a610b5afa5d113131f7423a2e716b677ab810adc958be0f1465fa6  ./src/aria_x/tools/terminal.py
 d9cd5aa3e627b50518ae24b0160b3ea96485bf765c7b7298854c74d56ecddacd  ./src/aria_x/util.py
-c4d4837f11c5a0419b98f0f964072bd99f2882b8ca9eafdb8cd9c4fe1f00b2b5  ./src/aria_x/web/app.js
+d4529d7fdb8b7a536880ae246c4745a3e271adddd43ec80456344f79f15d37f8  ./src/aria_x/web/app.js
 4f0fbdd9b75448d02de47dd67cb5ff5aa22dff90fc100592cd016bfa1ca56f64  ./src/aria_x/web/i18n.js
-40ef852cedb908daa80c8ed793e31c5210e69dd82b01bf131e351a6990afc90d  ./src/aria_x/web/index.html
-f13f247bfc462bea740a403e9d6c8ecc3f604f6831a7ba703df59306ca840480  ./src/aria_x/web/style.css
+90b036d41182577ef4a8209886117437014a572f1bafb223f54c9cc9b055613e  ./src/aria_x/web/index.html
+9fb2ddce7d807d2bf0417d8a08639487c08259d428a26d208973b71754104a7e  ./src/aria_x/web/style.css
 1f44cd75986c687bb1d703c49bc6ca66f58b66f5997604a17f6983ad3beda12c  ./tests/test_agent_loop.py
 627a364f40321ec38f5bbd336117b963361a642c37f35b5e9e6ccb41e78ac643  ./tests/test_api.py
 b94d8db1b0e860e4cb2af4beac76fca0311d4bffa7c72ec0f6d10f0d2987db5a  ./tests/test_approval.py
@@ -154,5 +154,5 @@ f9f24e4bbf14b80451fe31cb72d54f5f62c4a9d811b35b30255f3b93e49837c6  ./tests/test_s
 e879686ebc3e4935301813cb7183153718222c2ea71afce3dec2900e5d6b18ce  ./tests/test_v051_patches.py
 c57e3e082b30d9d13478c0e8d9cac927c1970171bc8e7aa2c498b6df9331181c  ./tests/test_v05_features.py
 943a299da09f49404a04b4ec6f21efceadade63f06f7da3274d1fcbfb5f2f25c  ./tests/test_v06_features.py
-3db043df3e3379c067995dc8ef22164a36330a86e08a043beac5e51477393847  ./tests/test_v070_console.py
+3d6ed098179dabbf30b31063e82eb323b51f16111bf54b5fa4bfaf3f1d7c272a  ./tests/test_v070_console.py
 753b3a3be6bfef8a12e50db4f7187e82fbd318a5f2bda8c0cb5433b33f0d998f  ./tests/test_web_i18n.py

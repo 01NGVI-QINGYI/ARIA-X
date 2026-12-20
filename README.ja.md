@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/console-shield-logo.svg" width="110" alt="ARIA-X コンソールと共通のシールドロゴ">
+  <img src="assets/console-shield-logo.svg" width="96" alt="ARIA-X コンソールと共通のシールドロゴ">
 </p>
 
 <h1 align="center">ARIA-X</h1>
@@ -25,17 +25,12 @@
   <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
 </p>
 
----
-
-## 最新アップデート（v0.7.0）
-
-**v0.7.0** ではローカル Web コンソールと制御 API を全面刷新しました（全履歴は [CHANGELOG.md](CHANGELOG.md) を参照）：
-
-- **ライト／ダーク両対応の 3 カラム・オフライン Web コンソール**：折りたたみ左サイドバー、Container-Query 対応の中央ワークスペース、右側のリアルタイム指揮ドロワーを採用。ブラウザ言語の自動判定（`zh-CN` / `ja` / `en`）と左下の言語／テーマ切替に対応し、外部 CDN ゼロ・純粋 DOM で動作します。
-- **左サイドバー「Import AI」ランタイム設定**：DeepSeek・GLM・MiniMax・Kimi・Qwen・OpenAI・Anthropic・Ollama・Mock の公式プリセットとモデルチップを内蔵し、役割別モデルや TOML/JSON/`.env` 貼り付けに対応。API キーはサーバーメモリ内のみに保持され永続化されません（`POST /api/config/llm`）。
-- **カバレッジ＆攻撃チェーン画面（`Coverage & Chains`）**：新設の `GET /api/projects/{id}/coverage` により、資産探索カバレッジ率リング、未探索資産優先フィルタ、グラフノードへ直接移動できる多段攻撃チェーンを表示します。
-- **大文字サイズ直ズーム探索グラフ＆SSE リアルタイムドロワー**：ホイール拡大縮小・ドラッグ移動・ちらつきなしの系統ハイライトに対応。承認キュー、アニメーション付き SSE ストリーム、Human Hint 入力ドック、Web 再開 API（`POST /api/projects|runs/{id}/resume`）を統合しました。
-- **v0.6.0 の調査機能を継承**：`ad_scan` の LDAP/Kerberos、`import_impacket`、三重ゲート `credential_test`、多段攻撃チェーン合成、階層型ブラックボード圧縮、Prompt Injection マーカー検出（`safety.injection_markers`）を搭載しています。
+<p align="center">
+  <img src="assets/console-overview.ja.png" alt="ARIA-X v0.7.0 ローカル Web コンソール概要（ライトテーマ）" width="100%">
+</p>
+<p align="center">
+  <sub>ARIA-X v0.7.0 ライト／ダーク対応 3 カラム・オフラインコンソール · 日/英/中 自動判定 · CDN ゼロ（変更履歴は <a href="CHANGELOG.md">CHANGELOG.md</a>）</sub>
+</p>
 
 ---
 
@@ -99,7 +94,7 @@ flowchart LR
 ## アーキテクチャ
 
 <p align="center">
-  <img src="assets/architecture.svg" alt="ARIA-X のアーキテクチャ" width="100%">
+  <img src="assets/architecture.ja.svg" alt="ARIA-X v0.7.0 のアーキテクチャとメインループ" width="100%">
 </p>
 
 ```mermaid
@@ -188,37 +183,30 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 
 ## コンソールの画面
 
-v0.7.0 で全面刷新されたローカル Web コンソールは、ライト／ダーク両テーマと 3 言語自動判定（`en` / `zh-CN` / `ja`）を備えています。以下の画面は隔離されたローカル実験環境の合成データ（`10.10.0.0/28`、`*.lab.test`）から取得しています。
+v0.7.0 のローカル Web コンソールは、ライト／ダーク両テーマと 3 言語自動判定（`en` / `zh-CN` / `ja`）を備えています。以下の画面は隔離されたローカル実験環境の合成データ（`10.10.0.0/28`、`*.lab.test`）から取得しています（概要画面はページ上部を参照）。
 
-**1. 概要ワークスペース（ライトテーマ）** — 3 カラム固定レイアウト、左サイドバーの Import AI、実行制御・再開、予算バー、右側のリアルタイム SSE 指揮ドロワー：
-
-<p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 コンソール概要（ライトテーマ）" width="100%">
-</p>
-
-**2. 探索グラフ（ダークテーマ）** — 拡大フォントの階層カード、ホイール直ズーム＆ドラッグ移動、クリック時の系統ハイライトとノード詳細インスペクタ：
-
-<p align="center">
-  <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 探索グラフ（ダークテーマ）" width="100%">
-</p>
-
-**3. カバレッジ＆攻撃チェーン画面** — 資産探索カバレッジ率リング、未探索資産優先リスト、グラフへ移動できる多段攻撃チェーン：
-
-<p align="center">
-  <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 カバレッジ＆攻撃チェーン画面" width="100%">
-</p>
-
-**4. 検出結果と証拠アンカー** — 深刻度別の検出一覧、CVSS／信頼度、グラフ上の位置確認リンク：
-
-<p align="center">
-  <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 検出結果画面" width="100%">
-</p>
-
-**5. Import AI モデル設定モーダル** — DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock プリセットとメモリ保持 API キー管理：
-
-<p align="center">
-  <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI モーダル" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-graph.ja.png" alt="ARIA-X v0.7.0 探索グラフ（ダークテーマ）" width="100%"><br>
+      <sub><strong>探索グラフ（ダークテーマ）</strong>：拡大フォントの階層カード、ホイール直ズーム、系統ハイライトと詳細インスペクタ</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-coverage.ja.png" alt="ARIA-X v0.7.0 カバレッジ＆攻撃チェーン画面" width="100%"><br>
+      <sub><strong>カバレッジ＆攻撃連鎖</strong>：資産カバレッジ率リング、未探索優先リスト、グラフ連携型の多段攻撃チェーン</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-findings.ja.png" alt="ARIA-X v0.7.0 検出結果と証拠アンカー" width="100%"><br>
+      <sub><strong>検出事項と証拠アンカー</strong>：深刻度別一覧、CVSS／信頼度、グラフ位置確認リンク</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-ai-import.ja.png" alt="ARIA-X v0.7.0 AI モデル設定のインポートモーダル" width="100%"><br>
+      <sub><strong>AI モデル設定モーダル</strong>：9 ベンダー公式プリセット、モデルチップ、サーバーメモリ保持 API キー管理</sub>
+    </td>
+  </tr>
+</table>
 
 ## 実行制御と適用範囲
 

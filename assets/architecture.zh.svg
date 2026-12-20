@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img"
+     aria-labelledby="atitle adesc"
+     font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', sans-serif">
+  <title id="atitle">ARIA-X v0.7.0 架构与主循环</title>
+  <desc id="adesc">ARIA-X v0.7.0 整体架构：Web 控制台与 HTTP 控制面位于编排引擎与六阶段主循环之上，向下连接多角色 Agent、多厂商 LLM 路由、31 个受控内置工具、隔离沙箱与 15 表 SQLite 双图存储；左侧展示 Cairn、ARTEX 与 PentAGI 的上游思想来源。</desc>
+  <defs>
+    <radialGradient id="bgGlow" cx="52%" cy="8%" r="72%">
+      <stop offset="0%" stop-color="#e3ecf8"/>
+      <stop offset="100%" stop-color="#f0f4f9"/>
+    </radialGradient>
+    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#205cc4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#182f55" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1,1.6 L8.8,5 L1,8.4 z" fill="#205cc4"/>
+    </marker>
+    <marker id="arrEdge" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1,1.6 L8.8,5 L1,8.4 z" fill="#6f90c2"/>
+    </marker>
+    <style>
+      .frame { fill: url(#bgGlow); stroke: #d5dfed; stroke-width: 1.5; }
+      .card { fill: #ffffff; stroke: #d5dfed; stroke-width: 1.3; filter: url(#cardShadow); }
+      .web { fill: #eaf2ff; stroke: #205cc4; stroke-width: 1.6; filter: url(#cardShadow); }
+      .api { fill: #ffffff; stroke: #bacae2; stroke-width: 1.5; filter: url(#cardShadow); }
+      .eng { fill: #ffffff; stroke: #205cc4; stroke-width: 1.6; filter: url(#cardShadow); }
+      .llm { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.5; filter: url(#cardShadow); }
+      .tool { fill: #fff8e6; stroke: #d97706; stroke-width: 1.5; filter: url(#cardShadow); }
+      .store { fill: #ecfdf5; stroke: #059669; stroke-width: 1.5; filter: url(#cardShadow); }
+      .lbl { fill: #205cc4; font-size: 12.5px; letter-spacing: 1.4px; font-weight: 700; }
+      .h1 { fill: #17263e; font-size: 24px; font-weight: 700; }
+      .h2 { fill: #17263e; font-size: 16.5px; font-weight: 700; }
+      .h2-blue { fill: #1e40af; font-size: 16.5px; font-weight: 700; }
+      .h2-purp { fill: #5b21b6; font-size: 16.5px; font-weight: 700; }
+      .h2-amb { fill: #92400e; font-size: 16.5px; font-weight: 700; }
+      .h2-grn { fill: #065f46; font-size: 16.5px; font-weight: 700; }
+      .sub { fill: #526278; font-size: 13.5px; }
+      .body { fill: #304665; font-size: 13.5px; }
+      .pill { fill: #ffffff; stroke: #c1cddd; stroke-width: 1.2; }
+      .pill-t { fill: #1e40af; font-size: 12.5px; font-weight: 600; }
+      .stage { fill: #eaf2ff; stroke: #9cb6de; stroke-width: 1.2; }
+      .stage-end { fill: #ecfdf5; stroke: #059669; stroke-width: 1.2; }
+      .stage-t { fill: #17263e; font-size: 12.5px; font-weight: 700; }
+      .stage-s { fill: #526278; font-size: 11px; }
+      .tag-amb { fill: #fff8e6; stroke: #f59e0b; stroke-width: 1; }
+      .tag-blu { fill: #eaf2ff; stroke: #60a5fa; stroke-width: 1; }
+      .tag-prp { fill: #f5f3ff; stroke: #a78bfa; stroke-width: 1; }
+      .tag-txt-amb { fill: #92400e; font-size: 11px; font-weight: 700; }
+      .tag-txt-blu { fill: #1e40af; font-size: 11px; font-weight: 700; }
+      .tag-txt-prp { fill: #5b21b6; font-size: 11px; font-weight: 700; }
+      .line { stroke: #6f90c2; stroke-width: 1.7; fill: none; }
+      .loop { stroke: #205cc4; stroke-width: 1.5; fill: none; }
+      .foot { fill: #526278; font-size: 12.5px; }
+    </style>
+  </defs>
+
+  <rect class="frame" x="1" y="1" width="1198" height="858" rx="22"/>
+
+  <!-- Header -->
+  <g transform="translate(38, 30) scale(0.95)">
+    <path d="M22 2 40 9v13c0 10-7.6 17.4-18 20C11.6 39.4 4 32 4 22V9Z"
+          fill="none" stroke="url(#brandGrad)" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M22 11v22M13 22h18" stroke="url(#brandGrad)" stroke-width="1.6" opacity=".6"/>
+    <circle cx="22" cy="22" r="4.5" fill="url(#brandGrad)"/>
+    <path d="M22 10.6v-1M27.6 12.3l.5-.8M31.7 16.4l.8-.5M33.2 22h1M31.7 27.6l.8.5M27.6 31.7l.5.8M22 33.4v1M16.4 31.7l-.5.8M12.3 27.6l-.8.5M10.8 22h-1M12.3 16.4l-.8-.5M16.4 12.3l-.5-.8"
+          fill="none" stroke="url(#brandGrad)" stroke-width="1" opacity=".65"/>
+  </g>
+  <text x="92" y="53" class="h1">ARIA-X</text>
+  <text x="190" y="53" class="sub" font-size="16" font-weight="600">— 自主推理与受控验证安全研究引擎</text>
+  <text x="92" y="77" class="sub">以证据驱动的状态空间搜索 · CPython 3.11+ 纯标准库零依赖 · v0.7.0</text>
+
+  <rect class="pill" x="854" y="36" width="306" height="34" rx="17"/>
+  <text x="1007" y="57.5" text-anchor="middle" class="pill-t">31 个内置工具 · 零 CDN · 15 表 SQLite WAL</text>
+
+  <line x1="38" y1="102" x2="1162" y2="102" stroke="#d5dfed" stroke-width="1"/>
+
+  <!-- Left column: 上游思想来源 -->
+  <text x="40" y="134" class="lbl">上游思想来源</text>
+
+  <rect class="card" x="40" y="152" width="256" height="140" rx="14"/>
+  <text x="60" y="182" class="h2">Cairn</text>
+  <rect class="tag-amb" x="210" y="165" width="70" height="22" rx="11"/>
+  <text x="245" y="180" text-anchor="middle" class="tag-txt-amb">AGPL-3.0</text>
+  <text x="60" y="210" class="body">Fact / Intent / Hint 黑板</text>
+  <text x="60" y="234" class="body">reason → explore OODA 闭环</text>
+  <text x="60" y="258" class="body">状态空间搜索范式</text>
+
+  <rect class="card" x="40" y="314" width="256" height="140" rx="14"/>
+  <text x="60" y="344" class="h2">ARTEX</text>
+  <rect class="tag-blu" x="210" y="327" width="70" height="22" rx="11"/>
+  <text x="245" y="342" text-anchor="middle" class="tag-txt-blu">AGPL-3.0</text>
+  <text x="60" y="372" class="body">探索图与资产图双图分离</text>
+  <text x="60" y="396" class="body">Planner 唯一意图生成源</text>
+  <text x="60" y="420" class="body">跨唤醒 Todo 链与审批门</text>
+
+  <rect class="card" x="40" y="476" width="256" height="140" rx="14"/>
+  <text x="60" y="506" class="h2">PentAGI</text>
+  <rect class="tag-prp" x="226" y="489" width="54" height="22" rx="11"/>
+  <text x="253" y="504" text-anchor="middle" class="tag-txt-prp">MIT</text>
+  <text x="60" y="534" class="body">4 类专家角色窄问题委托</text>
+  <text x="60" y="558" class="body">多模型 Provider 路由抽象</text>
+  <text x="60" y="582" class="body">隔离沙箱与分层 TF-IDF 记忆</text>
+
+  <path class="line" d="M296 222 H324 M296 384 H324 M296 546 H324 M324 222 V546"/>
+  <path class="loop" d="M324 432 H352" marker-end="url(#arrBlue)"/>
+
+  <!-- Right column: 运行时与控制面 -->
+  <text x="358" y="134" class="lbl">运行时架构与控制面</text>
+
+  <!-- 1. Web Console -->
+  <rect class="web" x="358" y="152" width="802" height="76" rx="14"/>
+  <text x="380" y="182" class="h2-blue">本地 Web 控制台 — web/（浅/深双主题 · 零 CDN · 中/英/日三语）</text>
+  <text x="380" y="207" class="body">三栏桌面工作台 · 导入 AI 弹窗 · 覆盖度与攻击链 · 大字号直缩放探索图谱 · 实时 SSE 指挥抽屉</text>
+
+  <!-- 2. HTTP API -->
+  <rect class="api" x="358" y="246" width="802" height="74" rx="14"/>
+  <text x="380" y="275" class="h2">HTTP 控制面 — server/（ThreadingHTTPServer）</text>
+  <text x="380" y="300" class="body">默认监听 127.0.0.1:8787 · Bearer 认证 · 无锁 SSE 事件重放 · /coverage · /resume · /config/llm（密钥仅驻留内存）</text>
+
+  <!-- 3. Engagement Engine & Main Loop -->
+  <rect class="eng" x="358" y="338" width="802" height="196" rx="14"/>
+  <rect x="358" y="338" width="6" height="196" rx="3" fill="#205cc4"/>
+  <text x="382" y="368" class="h2-blue">编排引擎与主循环 — engine/ &amp; report/</text>
+
+  <!-- 6-stage Main Loop strip -->
+  <g transform="translate(382, 384)">
+    <rect class="stage" x="0" y="0" width="110" height="44" rx="10"/>
+    <text x="55" y="19" text-anchor="middle" class="stage-t">bootstrap</text>
+    <text x="55" y="35" text-anchor="middle" class="stage-s">初始基线探测</text>
+
+    <path class="loop" d="M110 22 H127" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="130" y="0" width="110" height="44" rx="10"/>
+    <text x="185" y="19" text-anchor="middle" class="stage-t">reason</text>
+    <text x="185" y="35" text-anchor="middle" class="stage-s">生成意图</text>
+
+    <path class="loop" d="M240 22 H257" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="260" y="0" width="110" height="44" rx="10"/>
+    <text x="315" y="19" text-anchor="middle" class="stage-t">dispatch</text>
+    <text x="315" y="35" text-anchor="middle" class="stage-s">并发派发</text>
+
+    <path class="loop" d="M370 22 H387" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="390" y="0" width="110" height="44" rx="10"/>
+    <text x="445" y="19" text-anchor="middle" class="stage-t">worker</text>
+    <text x="445" y="35" text-anchor="middle" class="stage-s">受控工具验证</text>
+
+    <path class="loop" d="M500 22 H517" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="520" y="0" width="110" height="44" rx="10"/>
+    <text x="575" y="19" text-anchor="middle" class="stage-t">persist</text>
+    <text x="575" y="35" text-anchor="middle" class="stage-s">落库与审计</text>
+
+    <path class="loop" d="M630 22 H647" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage-end" x="650" y="0" width="108" height="44" rx="10"/>
+    <text x="704" y="19" text-anchor="middle" class="stage-t" fill="#065f46">report</text>
+    <text x="704" y="35" text-anchor="middle" class="stage-s">证据链报告</text>
+
+    <path class="loop" stroke-dasharray="5 3" d="M575 44 V60 H185 V47" marker-end="url(#arrBlue)"/>
+    <rect x="336" y="51" width="88" height="17" rx="8" fill="#ffffff"/>
+    <text x="380" y="63" text-anchor="middle" fill="#205cc4" font-size="11" font-weight="600">下一轮循环</text>
+  </g>
+
+  <text x="382" y="472" class="body">• 四维预算护栏（时间 · LLM 次数 · Token · 工具调用）、跨进程文件锁与断点续跑</text>
+  <text x="382" y="495" class="body">• 黑板分级压缩、覆盖率感知规划、操作者引导（Human Hint）与多跳攻击链组合</text>
+  <text x="382" y="518" class="body">• 三语结构化报告（report.md · 离线自包含 report.html · findings.json）与 JSONL 事件归档</text>
+
+  <!-- 4a. Agents & LLM -->
+  <rect class="llm" x="358" y="556" width="390" height="130" rx="14"/>
+  <text x="380" y="586" class="h2-purp">智能体与模型路由（agents/ · llm/）</text>
+  <text x="380" y="613" class="body">Planner · Bootstrap · OODA Worker · Reporter</text>
+  <text x="380" y="637" class="body">4 类专家子代理：研究 / 编码 / 顾问 / 记忆</text>
+  <text x="380" y="661" class="body">DeepSeek · GLM · MiniMax · OpenAI · Anthropic · Ollama</text>
+
+  <!-- 4b. Tools -->
+  <rect class="tool" x="770" y="556" width="390" height="130" rx="14"/>
+  <text x="792" y="586" class="h2-amb">受控工具层 — tools/（31 个内置工具）</text>
+  <text x="792" y="613" class="body">Scope 白名单 + CIDR 区间授权 + 请求级 DNS 钉扎</text>
+  <text x="792" y="637" class="body">隔离沙箱（local / docker / mock）+ PTY + 审批门</text>
+  <text x="792" y="661" class="body">ad_scan · 扫描/Impacket 回流 · Loot 与注入标记</text>
+
+  <!-- 5. SQLite Store -->
+  <rect class="store" x="358" y="708" width="802" height="96" rx="14"/>
+  <text x="380" y="738" class="h2-grn">SQLite 双图状态层 — store/（15 表 · WAL 模式 · 零外部数据库）</text>
+  <text x="380" y="764" class="body">探索图（nodes, edges）· 共享资产图（assets, anchors）· 跨唤醒计划链（todos, tasks）</text>
+  <text x="380" y="787" class="body">projects · runs · traces · evidence（SHA-256）· approvals · audit · messages · meta · kv</text>
+
+  <!-- Vertical connectors -->
+  <g class="line">
+    <path d="M759 228 V243" marker-end="url(#arrEdge)"/>
+    <path d="M759 320 V335" marker-end="url(#arrEdge)"/>
+    <path d="M759 534 V545 H553 V553" marker-end="url(#arrEdge)"/>
+    <path d="M759 545 H965 V553" marker-end="url(#arrEdge)"/>
+    <path d="M553 686 V705" marker-end="url(#arrEdge)"/>
+    <path d="M965 686 V705" marker-end="url(#arrEdge)"/>
+  </g>
+
+  <!-- Footer -->
+  <text x="40" y="836" class="foot">仅限本地隔离实验环境学习与研究 · 启动强制校验 scope.authorized = true · 所有目标工具发出流量前均经 Scope 与 DNS 钉扎</text>
+</svg>

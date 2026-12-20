@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/console-shield-logo.svg" width="110" alt="ARIA-X unified console shield logo">
+  <img src="assets/console-shield-logo.svg" width="96" alt="ARIA-X unified console shield logo">
 </p>
 
 <h1 align="center">ARIA-X</h1>
@@ -29,17 +29,12 @@
   <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
 </p>
 
----
-
-## What's New in v0.7.0
-
-**v0.7.0** is a major upgrade to ARIA-X's local Web Console and HTTP control plane (full history in [CHANGELOG.md](CHANGELOG.md)):
-
-- **Redesigned Light & Dark Three-Column Offline Console**: Fixed three-column desktop shell (pixel-centered collapsible sidebar, Container-Query responsive workspace, and live right command drawer), with browser language auto-detection (`zh-CN` / `ja` / `en`), bottom-left language & theme switches, zero CDN, and pure DOM rendering.
-- **Left-Sidebar Import AI Runtime Configuration**: Built-in official provider presets (`DeepSeek`, `GLM`, `MiniMax`, `Kimi`, `Qwen`, `OpenAI`, `Anthropic`, `Ollama`, `Mock`) with clickable model chips, per-role overrides, and TOML/JSON/`.env` quick-paste parsing; API keys stay strictly in server runtime memory (`POST /api/config/llm`).
-- **Coverage & Attack Chains View (`Coverage & Chains`)**: New `GET /api/projects/{id}/coverage` endpoint powers a live asset-probing coverage ring, unprobed-first asset filters, and clickable multi-hop attack chain cards that jump straight to Graph nodes.
-- **Enlarged Direct-Zoom Exploration Graph & Live SSE Command Drawer**: Cursor-anchored wheel zoom, drag-to-pan, and flicker-free in-place lineage highlighting in the graph; pinned approval queue, animated SSE live stream, orbiting-border Human Hint command dock, and background resume APIs (`POST /api/projects|runs/{id}/resume`).
-- **Builds on v0.6.0 Capabilities**: `ad_scan` LDAP/Kerberos modules, `import_impacket`, triple-gated `credential_test`, report attack-chain composition, tiered blackboard compaction, and phase-1 prompt-injection markers (`safety.injection_markers`).
+<p align="center">
+  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 local Web Console overview (Light theme)" width="100%">
+</p>
+<p align="center">
+  <sub>ARIA-X v0.7.0 Light &amp; Dark three-column offline console · auto en / zh-CN / ja · zero CDN (see <a href="CHANGELOG.md">CHANGELOG.md</a> for full release notes)</sub>
+</p>
 
 ---
 
@@ -101,44 +96,34 @@ For an item-by-item comparison with upstream systems, see [docs/FUSION.md](docs/
 
 ---
 
-## Evidence-Driven State-Space Reasoning
+## Core Features & State-Space Reasoning
 
-ARIA-X combines context-aware agent reasoning with explicit state, execution policies, and auditability. It forms investigation intents, tests hypotheses through controlled tools, captures facts, and builds reports from persisted evidence. **Autonomy drives exploration; structured evidence explains the results.**
+ARIA-X combines context-aware agent reasoning with explicit state, execution policies, and auditability. It forms investigation intents, validates hypotheses through guarded tools, records facts, and builds reports directly from persisted evidence. **Autonomy drives exploration; structured evidence explains the results.**
 
 | Design Mechanism | Problem Solved |
 | :--- | :--- |
-| **Planner as the intent authority** | Centralizes investigation direction in traceable Intents and gives Workers clear validation objectives |
+| **Planner as the intent authority** | Centralizes investigation direction in traceable `Intent` nodes and gives Workers clear validation objectives |
 | **Dual graphs (exploration vs. assets)** | Separates unverified hypotheses ("what we think") from confirmed environment state ("what exists") |
-| **Fact / Intent / Hint blackboard** | Every decision records its inputs, evidence hashes, and provenance |
-| **Cross-wakeup Todo chain & traces** | Preserves task dependencies and investigation history as searchable context for subsequent Workers |
+| **Fact / Intent / Hint blackboard** | Every decision records its inputs, evidence hashes, and provenance, with tiered compaction and coverage awareness |
+| **Cross-wakeup Todo chain & traces** | Preserves task dependencies and investigation history for multi-step validation, resume, and subsequent Workers |
 | **Four-dimensional budgets** | Reaching any ceiling (wall time, LLM calls, tokens, or tool calls) triggers a clean wrap-up and report |
-| **Scope + command policy + approval** | Out-of-scope targets, risky tools, and destructive commands are intercepted at `ToolRegistry.execute` |
-| **Graph-driven reports** | Builds reports from persisted state and evidence, linking findings to their verification paths |
+| **Scope + command policy + approval** | Out-of-scope targets, risky tools, and destructive commands are intercepted and audited at `ToolRegistry.execute` |
+| **Graph-driven reports & attack chains** | Renders reports directly from persisted nodes and evidence, composing multi-hop verification paths |
 
----
-
-## Core Features
-
-- **Offline End-to-End Verification**: `./aria-x demo` requires no API key and no internet access. It launches a local teaching target on an ephemeral `127.0.0.1` port and runs the full `Planner → Worker → Finding → Report` loop deterministically.
-- **Python Standard Library Only**: Runs on CPython 3.11+ with zero third-party runtime dependencies (`pip install` is completely optional).
-- **Multi-Provider LLM Routing**: Supports OpenAI-compatible APIs (DeepSeek, vLLM, Ollama, OpenRouter), Anthropic, and deterministic `mock` and `scenario` test providers.
-- **Enforced Target Scope**: Network tools call `Scope.require_url/require_host` before sending a single packet. Supports exact hosts, wildcard domains, CIDRs, `host:port`, URL prefixes, `deny` rules, and per-host rate limits. HTTP redirects are re-authorized hop by hop; unresolved hostnames fail closed when `safety.allow_public_targets = false`.
-- **Isolated Terminal Backends**: Supports `local`, `docker`, and `mock` sandboxes; the example config and `aria-x init` template set `sandbox.network = "none"` (while the in-code `SandboxConfig` default is `"bridge"`).
-- **Configurable Approval Gate**: With `safety.approval = "ask"`, `high` and `critical` tools record an approval request and block for human confirmation; `deny` rejects them outright; `auto` executes them within Scope and command-policy boundaries.
-- **Evidence-Backed Reports**: Each run writes `report.md`, `report.html`, and `findings.json` under `runs/<run_id>/`, backed by SQLite state, a JSONL event stream, and an audit table.
-- **Redesigned Light/Dark Zero-CDN Local Web Console (v0.7.0)**: Native HTML/CSS/JS three-column SPA bound to `127.0.0.1:8787` by default with optional Bearer token auth, browser auto-language (`zh-CN` / `ja` / `en`) and bottom-left language/theme controls, left-sidebar Import AI modal, Coverage & Attack Chains tab, direct-zoom Exploration Graph, live SSE tactical drawer (Approval Queue + Human Hint), and web checkpoint resume; `aria_x.report.render` also supports `en` / `zh-CN` / `ja` report templates (CLI/Demo default to English).
-- **AD Suite Continuation, Attack Chains & Opt-in Credential Testing (v0.6.0)**: `ad_scan` adds LDAP anonymous bind and Kerberos port 88 probing; `import_impacket` ingests secretsdump/getuserspns with zero network traffic and redacted hashes; `credential_test` enforces triple gating (config flag + `ask` approval + 5-failure lockout); reports compose multi-hop attack chains; tiered blackboard compaction and phase-1 prompt-injection markers (`safety.injection_markers`).
-- **AD Probing & Loot Pipeline (v0.5.0–v0.5.1)**: `ad_scan` expands CIDRs into per-address authorization (fail-closed) and runs netexec SMB enumeration in the container, flowing host/share/user assets into the graph; the loot pipeline turns high-precision credential shapes (including JWT / GitLab / Slack / Google) in tool OUTPUT into a fact plus a hint (values never persisted; operator hints outrank automated ones); terminal commands also enforce CIDR/dash-range scope checks.
-- **Scan Ingestion (v0.4.0)**: `import_scan` parses nmap / nuclei / ffuf structured output into assets, low-confidence findings and a summary fact; scanning itself stays with mature tools inside the sandbox container, and the tool performs zero network traffic.
-- **Stateful HTTP Sessions & Authenticated Probing (v0.4.0–v0.4.1)**: `http_request` and `web_probe` support named cookie sessions (values redacted end-to-end, dual-account authorization differentials), soft-404 normalization, `follow_redirects` first-hop control, and graceful out-of-scope redirect evidence.
-- **Interactive PTY Sessions (v0.1.1)**: `session_open`, `session_send`, `session_read`, `session_close`, and `session_list` support programs requiring persistent terminal interaction inside isolated local labs. Starting a session and sending input are high-risk actions subject to command policy, Scope checks, and approval gates. Sessions are capped at four concurrent instances per run, with idle cleanup; see the [changelog](CHANGELOG.md).
+**Key capabilities**:
+- **Zero-Dependency & Offline Verifiable**: Pure CPython 3.11+ standard library (no `pip install` needed). `./aria-x demo` launches a local teaching target on `127.0.0.1` with zero API key or internet access and completes the full `Planner → Worker → Finding → Report` loop deterministically.
+- **Redesigned Light & Dark Three-Column Offline Console (v0.7.0)**: Native HTML/CSS/JS SPA (zero CDN, bound to `127.0.0.1:8787` by default with optional Bearer auth), featuring browser language auto-detection (`zh-CN` / `ja` / `en`) and bottom-left language/theme switches, left-sidebar `Import AI` runtime modal (DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock presets with memory-only API keys), Coverage & Attack Chains view, direct-zoom Exploration Graph, live SSE tactical drawer (Approval Queue + Human Hint), and web checkpoint resume.
+- **Multi-Provider LLM Routing & Deterministic Doubles**: Native OpenAI-compatible (DeepSeek, GLM, MiniMax, vLLM, Ollama, OpenRouter) and Anthropic clients, per-role model overrides (`[llm.role_models]`), plus `mock` and `scenario` test doubles.
+- **Enforced Scope, Sandboxes & Approval Gate**: Network tools call `Scope.require_url/require_host` before sending packets (exact hosts, wildcards, CIDRs, dash ranges, `host:port`, URL prefixes, `deny` precedence, per-host rate limits, hop-by-hop redirect re-auth, per-request DNS pinning); supports `local` / `docker` / `mock` sandboxes and `auto` / `ask` / `deny` approval modes.
+- **AD Probing, Scan Ingestion & Loot Pipeline (v0.4–v0.6)**: `ad_scan` (SMB / LDAP / Kerberos with fail-closed per-address CIDR authorization), `import_scan` (nmap / nuclei / ffuf zero-traffic ingestion), `import_impacket` (secretsdump / getuserspns with redacted hashes), triple-gated `credential_test` (opt-in flag + `ask` approval + 5-failure lockout), named stateful HTTP sessions & authenticated `web_probe` (soft-404 normalization), high-precision Loot alerts (values never persisted), and phase-1 prompt-injection markers (`safety.injection_markers`).
+- **Interactive PTY Sessions & Trilingual Reports**: Guarded `session_open/send/read/close/list` sessions (capped at 4 concurrent per run); every run writes `report.md`, `report.html`, and `findings.json` under `runs/<run_id>/` (`aria_x.report.render` supports `en` / `zh-CN` / `ja` templates; CLI/Demo default to English). See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Architecture & Main Loop
 
 <p align="center">
-  <img src="assets/architecture.svg" alt="ARIA-X architecture" width="100%">
+  <img src="assets/architecture.svg" alt="ARIA-X v0.7.0 architecture and main loop" width="100%">
 </p>
 
 Main execution loop ([src/aria_x/engine/orchestrator.py](src/aria_x/engine/orchestrator.py)):
@@ -262,7 +247,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 ./aria-x serve --open
 ```
 
-Binds to `http://127.0.0.1:8787` by default, providing interactive views for projects, exploration graphs, findings, assets, execution traces, pending approvals, and live SSE events.
+Binds to `http://127.0.0.1:8787` by default, serving the Light/Dark three-column console with overview & checkpoint resume, left-sidebar `Import AI` runtime configuration, Coverage & Attack Chains, direct-zoom Exploration Graph, findings, assets, traces, pinned approvals, and a live SSE command drawer.
 
 ---
 
@@ -310,13 +295,13 @@ max_tokens = 4096
 max_retries = 2
 tool_mode = "auto"             # auto | native | prompt
 
-# Other providers (uncomment and adjust):
-# Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com",
-#             model = "claude-sonnet-4-5" (set ARIA_X_API_KEY)
-# OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1",
-#             model = "gpt-4o" (set ARIA_X_API_KEY)
-# Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
-#             model = "llama3" (local, no API key needed)
+# Other providers (uncomment and adjust, or switch live via "Import AI" in the console):
+# DeepSeek:   provider = "openai", base_url = "https://api.deepseek.com/v1", model = "deepseek-v4-pro"
+# GLM:        provider = "openai", base_url = "https://open.bigmodel.cn/api/paas/v4", model = "glm-5.4"
+# MiniMax:    provider = "openai", base_url = "https://api.minimaxi.com/v1", model = "MiniMax-M4"
+# Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com", model = "claude-sonnet-5-5"
+# OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1", model = "gpt-6.3-astra"
+# Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1", model = "qwen4" (local, no API key)
 
 
 [budget]
@@ -341,7 +326,9 @@ max_output = 20000
 approval = "auto"              # auto | ask | deny
 block_destructive = true
 redact_secrets = true
-loot_hints = true             # v0.5.0: credential shapes in tool output auto-generate a fact + hint
+loot_hints = true             # high-precision credential shapes in tool output emit a fact + hint (values never stored)
+injection_markers = true      # phase-1 prompt-injection heuristic markers on tool output
+credential_testing = false    # requires BOTH this flag and approval = "ask" to enable credential_test
 allow_public_targets = true   # false refuses public targets (fail-closed)
 max_command_seconds = 120     # per terminal-command timeout cap
 
@@ -369,8 +356,8 @@ Supported environment variable overrides: `ARIA_X_PROVIDER`, `ARIA_X_BASE_URL`, 
 | **Interactive Sessions (PTY)** | `session_open` (high), `session_send` (high), `session_read`, `session_close`, `session_list` | Drives msfconsole / ssh / database REPLs / reverse shells under the same scope and command policy |
 | **Scoped Network** | `http_request`, `dns_lookup`, `port_scan` (high), `tls_probe`, `web_probe` | Mandatory per-call `Scope` allowlist and rate-limit enforcement |
 | **External Research** | `web_search` | Queries public documentation only; never contacts target hosts |
-| **Scan Ingestion** | `import_scan` (medium) | Parses nmap / nuclei / ffuf structured output into the graph; zero network traffic, files must live in the workdir |
-| **AD / Internal Probing** | `ad_scan` (high) | netexec SMB enumeration in the container; CIDR expanded and authorized per address (fail-closed), JSON output flows into the asset graph |
+| **Scan & Offline Ingestion** | `import_scan` (medium), `import_impacket` (medium) | Parses nmap / nuclei / ffuf and Impacket (`secretsdump` / `getuserspns`) output into the graph; zero network traffic, hashes redacted, files jailed to workdir |
+| **AD / Internal & Credentials** | `ad_scan` (high), `credential_test` (critical, opt-in) | `ad_scan` runs SMB / LDAP / Kerberos with fail-closed per-address CIDR checks; `credential_test` requires triple gating (config flag + `ask` approval + 5-failure lockout) |
 | **Blackboard & Graph** | `add_fact`, `add_finding`, `add_asset`, `anchor_node`, `graph_query` | Writes structured nodes, edges, asset anchors, and evidence |
 | **Planning & Memory** | `todo_update`, `search_traces`, `memory_store`, `memory_search` | Cross-wakeup plan tracking and zero-dependency TF-IDF retrieval |
 | **Collaboration** | `delegate_specialist`, `prove_goal`, `scope_check` | Specialist sub-agent delegation, completion verification, and Scope diagnostics |
@@ -423,37 +410,30 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and vulnerabi
 
 ## Console Previews & Report Artifacts
 
-The redesigned v0.7.0 local web console is built with native HTML/CSS/JS (zero CDN, DOM-safe), binds to `127.0.0.1:8787` by default, and supports **Light & Dark themes**, **automatic `en` / `zh-CN` / `ja` detection**, and live SSE streaming. All screenshots below were captured from an isolated local lab using synthetic data (`10.10.0.0/28`, `*.lab.test` — no real targets or secrets):
+The v0.7.0 local web console is built with native HTML/CSS/JS (zero CDN, DOM-safe), binds to `127.0.0.1:8787` by default, and supports **Light & Dark themes**, **automatic `en` / `zh-CN` / `ja` detection**, and live SSE streaming. All screenshots below use isolated synthetic lab data (`10.10.0.0/28`, `*.lab.test` — no real targets or secrets; see the top hero for the Overview workspace):
 
-**1. Overview Workspace (Light Theme)** — Fixed three-column shell with left-sidebar `Import AI`, live KPIs, Run Control & Resume, five-dimension Budget bars, and right Live Command drawer (pinned Approval Queue, SSE Live Stream, and Human Hint dock):
-
-<p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 console overview (Light theme): three-column workspace, Import AI, run control, budgets, and live SSE command drawer" width="100%">
-</p>
-
-**2. Exploration Graph (Dark Theme)** — Enlarged layered cards (`goal → intent → fact → finding`) with cursor-anchored wheel zoom, drag-to-pan, in-place lineage highlighting, and populated Node Inspector:
-
-<p align="center">
-  <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 exploration graph (Dark theme): enlarged layered nodes, direct zoom, and active lineage inspector" width="100%">
-</p>
-
-**3. Coverage & Attack Chains View** — Live asset-probing coverage ring, unprobed-first asset filters, and clickable multi-hop attack chain cards linked directly to Graph nodes:
-
-<p align="center">
-  <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 coverage and attack chains view: coverage ring, unprobed filters, and multi-hop chain" width="100%">
-</p>
-
-**4. Findings & Evidence Anchors** — Severity-ranked findings table, CVSS/confidence metadata, and one-click `Locate in Graph →` navigation:
-
-<p align="center">
-  <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 findings view: severity filter, detail inspector, and graph link" width="100%">
-</p>
-
-**5. Runtime AI Model Import Modal** — Official presets for DeepSeek, GLM, MiniMax, Kimi, Qwen, OpenAI, Anthropic, Ollama, and Mock with clickable model chips, per-role overrides, TOML export, and memory-only API keys:
-
-<p align="center">
-  <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI modal: vendor presets, model chips, and runtime-memory API key config" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 exploration graph (Dark theme)" width="100%"><br>
+      <sub><strong>Exploration Graph (Dark Theme)</strong>: enlarged layered nodes, cursor-anchored wheel zoom, lineage highlight, and inspector</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 coverage and attack chains view" width="100%"><br>
+      <sub><strong>Coverage &amp; Attack Chains</strong>: live asset coverage ring, unprobed-first filters, and clickable multi-hop chain cards</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 findings and evidence anchors" width="100%"><br>
+      <sub><strong>Findings &amp; Evidence Anchors</strong>: severity-ranked table, CVSS/confidence metadata, and one-click Graph navigation</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI modal" width="100%"><br>
+      <sub><strong>Import AI Model Modal</strong>: DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock presets &amp; memory-only keys</sub>
+    </td>
+  </tr>
+</table>
 
 Every run writes three self-contained artifacts to `runs/<run_id>/`:
 - `report.md`: human-readable Markdown report (executive summary, scope, findings, reasoning and verification path, and coverage metrics);

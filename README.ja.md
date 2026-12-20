@@ -97,89 +97,31 @@ flowchart LR
   <img src="assets/architecture.ja.svg" alt="ARIA-X v0.7.0 のアーキテクチャとメインループ" width="100%">
 </p>
 
-```mermaid
-flowchart LR
-    BOOT["bootstrap<br/>初期事実収集"]
-    RSN["reason<br/>Intent 生成"]
-    DSP["dispatch<br/>並列タスク起動"]
-    WRK["worker<br/>制御ツール検証"]
-    PST["persist<br/>状態・証拠保存"]
-    RPT["report<br/>レポート出力"]
-
-    BOOT --> RSN
-    RSN --> DSP
-    DSP --> WRK
-    WRK --> PST
-    PST -->|"次ラウンド"| RSN
-    PST -->|"完了 / 上限"| RPT
-```
-
-予算・タイムアウト・アイドル判定が次ラウンドか収束かを決め、`persist` で JSONL イベントと監査記録も書き出します。
-
-ツール実行は ToolRegistry に集約され、対象範囲の確認、リスクに応じた承認、監査が行われます。詳しくは [アーキテクチャ](docs/ARCHITECTURE.md) と [安全モデル](docs/SECURITY.md) を参照してください。
+1 回の実行は `bootstrap → reason → dispatch → worker → persist → report` のメインループで進行し（[orchestrator.py](src/aria_x/engine/orchestrator.py)）、予算・タイムアウト・アイドル判定で収束を制御します。ツール実行は `ToolRegistry` に集約され、Scope・承認・監査を強制します。詳しくは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) と [docs/SECURITY.md](docs/SECURITY.md) を参照してください。
 
 ## クイックスタート
 
-**必要環境**：CPython 3.11 以上。通常のローカル実行では `pip install` は不要です。Docker サンドボックスを使用する場合のみ、別途コンテナ実行環境が必要です。
+**必要環境**：CPython 3.11 以上（`pip install` 不要）。
 
 ```bash
-git clone https://github.com/01NGVI-QINGYI/ARIA-X.git
-cd ARIA-X
-
-# バージョン確認
+git clone https://github.com/01NGVI-QINGYI/ARIA-X.git && cd ARIA-X
 ./aria-x --version
-
-# API キー不要・ネットワーク接続不要のローカルデモ
-./aria-x demo
-
-# 環境とテストの確認
-bash scripts/verify.sh
+./aria-x demo                 # API キー・ネット不要のローカルデモ（--serve / --quiet 対応）
+bash scripts/verify.sh        # 全テストとオフラインデモを一括検証
 ```
 
-`./aria-x demo` は `127.0.0.1` の一時ポートで教育用の模擬ターゲットを起動し、決定論的なデモポリシーで検証からレポート生成まで実行します。
-
-```bash
-./aria-x demo --serve     # デモ終了後にローカルコンソールを起動
-./aria-x demo --quiet     # 最終結果を簡潔に表示
-./aria-x init             # configs/aria-x.toml を生成
-./aria-x doctor           # ローカル環境を診断
-./aria-x tools            # 内蔵ツール一覧
-```
-
-実験設定を変更する場合は、`configs/aria-x.toml` で対象とモデルを明示してください。**`scope.authorized = true` と空でない `scope.targets` が必須**です。これらは技術的な起動条件であり、第三者システムのテストを許可するものではありません。
-
-```toml
-[scope]
-authorized = true
-targets = ["127.0.0.1"]
-
-[llm]
-provider = "openai"
-model = "deepseek-flash"
-base_url = "https://api.deepseek.com/v1"
-```
+カスタム実行時は `./aria-x init` で `configs/aria-x.toml` を生成し、`scope.authorized = true` と隔離対象・モデル（例：`deepseek-flash`）を設定します：
 
 ```bash
 export ARIA_X_API_KEY="your-api-key"
 ./aria-x doctor --llm
-
-# 設定済みのローカル実験対象でのみ実行
 ./aria-x -c configs/aria-x.toml run --goal "ローカル実験環境の設定を検証し、証拠と報告を作成する"
+./aria-x projects && ./aria-x report          # <RUN_ID> / --project-id 指定可（SQLite 読み取り専用）
 
-./aria-x projects
-./aria-x graph
-./aria-x report
-# 実際の RUN_ID / PROJECT_ID を設定してから実行
-./aria-x report "$RUN_ID"
-./aria-x report --project-id "$PROJECT_ID"
-./aria-x export -o out.json
-
-# Web コンソール
+# Web コンソール（127.0.0.1:8787 · 左サイドバー「Import AI」でランタイム設定可能）
 export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
 ./aria-x serve --open
 ```
-
-> `aria-x report` は SQLite を読み取り専用で参照し（空 DB は初期化しません）、ディレクトリとメタデータの帰属を検証します。旧アーカイブ形式との互換仕様は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 ## コンソールの画面
 

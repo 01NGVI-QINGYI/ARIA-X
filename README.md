@@ -112,11 +112,14 @@ ARIA-X 将上下文感知的智能体推理与结构化状态管理、工具执�
 
 **主要能力一览**：
 - **零依赖 & 离线可验证**：纯 CPython 3.11+ 标准库运行（无需 `pip install`）；执行 `./aria-x demo` 无需 API Key 与网络即可在本机 `127.0.0.1` 跑通内置靶场全闭环。
-- **全新浅/深双主题三栏离线控制台（v0.7.0）**：原生 HTML/CSS/JS 构建（零 CDN，默认绑定 `127.0.0.1:8787`，支持 Bearer Token 认证）；提供浏览器三语自动识别（`zh-CN` / `ja` / `en`）与左下角语言/主题切换、左侧栏「导入 AI」运行时模型配置（内置 DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock 预设，API Key 仅驻留内存）、覆盖度与多跳攻击链视图、大字号直缩放探索图谱、实时 SSE 指挥抽屉（置顶审批队列 + Human Hint）与 Web 断点续跑。
 - **多模型路由与确定性测试替身**：原生支持 OpenAI 兼容接口（DeepSeek、GLM、MiniMax、vLLM、Ollama、OpenRouter 等）与 Anthropic，支持按角色覆盖模型（`[llm.role_models]`），并内置 `mock` 与 `scenario` 替身。
 - **严格 Scope、多后端沙箱与分级审批**：网络工具发包前强制执行 `Scope.require_url/require_host`（主机/通配/CIDR/区间/`host:port`/URL 前缀/`deny` 优先/单主机限速/重定向逐跳复验/请求级 DNS 钉扎）；支持 `local` / `docker` / `mock` 沙箱与 `auto` / `ask` / `deny` 审批门。
-- **AD 探测、扫描回流与 Loot 管道（v0.4–v0.6）**：`ad_scan`（SMB / LDAP / Kerberos，CIDR 逐地址 fail-closed 授权）、`import_scan`（nmap / nuclei / ffuf 零流量回流）、`import_impacket`（secretsdump / getuserspns 脱敏回流）、三重门控 `credential_test`（显式开启 + `ask` 审批 + 5 次锁定）、命名状态化 HTTP 会话与认证后 `web_probe`（软 404 归一化）、Loot 凭据形态自动提醒（值永不入库）及一阶段 Prompt Injection 启发式标记（`safety.injection_markers`）。
-- **交互式 PTY 会话与三语证据报告**：支持 `session_open/send/read/close/list` 受控交互会话（每次运行上限 4 个）；每次运行在 `runs/<run_id>/` 生成 `report.md`、`report.html` 与 `findings.json`（渲染器支持 `en` / `zh-CN` / `ja` 三语模板，CLI 与 Demo 默认英文）。详情见 [CHANGELOG.md](CHANGELOG.md)。
+- **全新浅/深双主题三栏离线控制台（v0.7.0）**：原生 HTML/CSS/JS 构建（零 CDN，默认绑定 `127.0.0.1:8787`，支持 Bearer Token 认证）；提供浏览器三语自动识别（`zh-CN` / `ja` / `en`）与左下角语言/主题切换、左侧栏「导入 AI」运行时模型配置（内置 DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock 预设，API Key 仅驻留内存）、覆盖度与多跳攻击链视图、大字号直缩放探索图谱、实时 SSE 指挥抽屉（置顶审批队列 + Human Hint）与 Web 断点续跑。
+- **AD 套件延续、多跳攻击链与凭据验证（v0.6.0）**：`ad_scan` 扩展 LDAP 匿名绑定与 Kerberos 88 探测；`import_impacket` 零流量解析 secretsdump/getuserspns（哈希值全程脱敏）；`credential_test` 采用三重门控（配置显式开启 + `ask` 审批 + 每主机 5 次锁定）；报告自动组合多跳攻击链；黑板分级压缩与一阶段 Prompt Injection 启发式标记（`safety.injection_markers`）。
+- **AD/内网探测、Loot 管道与终端区间授权（v0.5.0–v0.5.1）**：`ad_scan` 将 CIDR 展开为逐地址授权（fail-closed）经容器内 netexec 枚举 SMB 并回流资产图；Loot 管道在工具输出命中高精度凭据形态（含 JWT / GitLab / Slack / Google / API Key）时自动生成事实与提示（值永不入库，操作者提示优先）；终端命令同步支持 CIDR/区间级授权检查与覆盖度视图。
+- **扫描结果回流与状态化 HTTP 会话（v0.4.0–v0.4.1）**：`import_scan` 零流量解析 nmap / nuclei / ffuf 结构化输出入库；`http_request` 与 `web_probe` 支持命名 Cookie 会话（值全程脱敏、双账号越权对比）、软 404 归一化、`follow_redirects` 首跳控制与越界重定向截停取证。
+- **三语证据报告模板（v0.2.0）**：每次运行在 `runs/<run_id>/` 生成 `report.md`、`report.html` 与 `findings.json`，`aria_x.report.render` 支持显式 `en` / `zh-CN` / `ja` 固定模板（CLI 与 Demo 入口默认英文）。
+- **交互式 PTY 会话（v0.1.1）**：支持 `session_open`、`session_send`、`session_read`、`session_close`、`session_list` 受控交互终端会话（高风险，须经 Scope、命令策略与审批门，每次运行上限 4 个并发会话）；详情见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

@@ -82,14 +82,14 @@ flowchart LR
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
 - **役割別マルチエージェント構成**：Planner、Bootstrap、Worker、Reporter と、`researcher` / `coder` / `adviser` / `memorist` の専門エージェントを分離します。
 - **31 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
-- **AD 探索・Loot パイプライン・多段攻撃チェーン（v0.5.0–v0.6.0）**：`ad_scan`（SMB/LDAP/Kerberos）による CIDR 単位の fail-closed 認可、`import_impacket` のオフライン取り込み、三重ゲート付き `credential_test`、高精度資格情報パターンの自動 Loot 通知（値は永続化しない）、多段攻撃チェーン合成、および Prompt Injection マーカー検出（`safety.injection_markers`）を備えます。
-- **スキャン取り込み（v0.4.0）**：`import_scan` は nmap / nuclei / ffuf の構造化出力を資産・低信頼度の発見・要約ファクトとして取り込みます。スキャン自体はサンドボックス内の成熟ツールが担い、このツール自体はネットワーク通信を行いません。
-- **ステートフル HTTP セッション（v0.4.0–v0.4.1）**：`http_request` と `web_probe` は名前付き Cookie セッション（値は終始マスク、二アカウントの権限差分テスト）、ソフト 404 正規化、`follow_redirects` の初ホップ制御、スコープ外リダイレクトの証拠保全に対応します。
-- **対話型 PTY セッション（v0.1.1 で追加）**：`session_open`、`session_send`、`session_read`、`session_close`、`session_list` により、対話が必要なターミナルプログラムを隔離されたローカル実験環境で扱えます。セッションの開始と入力送信は高リスク操作であり、Scope・コマンドポリシー・承認ゲートの対象です。同時セッション数は実行ごとに最大 4 件で、アイドル時の清掃処理も備えます。
-- **統合された実行制御**：対象 Scope のホワイトリスト（HTTP リダイレクトの各ホップ再検証、ターミナル CIDR／範囲チェックに加え、`safety.allow_public_targets = false` の場合は名前解決できないホストも拒否）、作業ディレクトリの制限、`local` / `docker` / `mock` サンドボックス、および `auto` / `ask` / `deny` の承認ポリシーを備えます。
-- **ローカル Web コンソール（v0.7.0 全面刷新）**：標準では `127.0.0.1:8787` にバインドし、外部 CDN ゼロでライト／ダーク両テーマの 3 カラム UI、SSE ライブ指揮ドロワー、カバレッジ＆攻撃チェーン画面、直ズーム探索グラフ、左サイドバーの「Import AI」モデル設定を提供します。ブラウザ言語から `English` / `简体中文` / `日本語` を自動判定し、左下コントロールで切替可能です（表示ラベルのみ切替、レポート本文は維持）。
-- **複数 LLM Provider**：OpenAI 互換 API、Anthropic、Ollama、Mock、Scenario に対応します。
-- **証拠に基づく成果物**：SQLite、JSONL イベント・監査記録に加えて、`report.md`、`report.html`、`findings.json` を出力します。`aria_x.report.render` は明示的な `en` / `zh-CN` / `ja` テンプレートに対応しつつ、既存の CLI / Demo 入口では既定で英語の固定見出しを使用します。
+- **ローカル Web コンソール（v0.7.0）**：標準では `127.0.0.1:8787` にバインドし、外部 CDN ゼロでライト／ダーク両テーマの 3 カラム UI、SSE ライブ指揮ドロワー、カバレッジ＆攻撃チェーン画面、直ズーム探索グラフ、左サイドバーの「Import AI」モデル設定および Web 再開機能を提供します。ブラウザ言語から `English` / `简体中文` / `日本語` を自動判定し、左下コントロールで切替可能です（表示ラベルのみ切替、レポート本文は維持）。
+- **AD 拡張・多段攻撃チェーン・資格情報検証（v0.6.0）**：`ad_scan` に LDAP 匿名バインドと Kerberos 88 検証を追加し、`import_impacket`（secretsdump / getuserspns・ハッシュはマスク）、三重ゲート `credential_test`、多段攻撃チェーン合成、階層型ブラックボード圧縮、および第 1 段階 Prompt Injection マーカー検出（`safety.injection_markers`）を実装しました。
+- **AD 探索・Loot パイプライン・ターミナル範囲認可（v0.5.0–v0.5.1）**：`ad_scan`（SMB）の CIDR 単位 fail-closed 認可、高精度資格情報パターン（JWT / GitLab / Slack / Google 等）の自動 Loot 通知（値は永続化しない・操作者指示優先）、カバレッジ認識計画、およびターミナル CIDR／範囲チェックを備えます。
+- **スキャン取り込み・ステートフル HTTP セッション（v0.4.0–v0.4.1）**：`import_scan` による nmap / nuclei / ffuf 構造化出力のオフライン取り込みと、`http_request` / `web_probe` での名前付き Cookie セッション、ソフト 404 正規化、`follow_redirects` 初ホップ制御、スコープ外リダイレクト証拠保全に対応します。
+- **3 言語証拠レポートテンプレート（v0.2.0）**：SQLite、JSONL イベント・監査記録に加えて `report.md`、`report.html`、`findings.json` を出力します。`aria_x.report.render` は明示的な `en` / `zh-CN` / `ja` テンプレートに対応しつつ、既存の CLI / Demo 入口では既定で英語の固定見出しを使用します。
+- **対話型 PTY セッション（v0.1.1）**：`session_open`、`session_send`、`session_read`、`session_close`、`session_list` により、対話が必要なターミナルプログラムを隔離されたローカル実験環境で扱えます（Scope・コマンドポリシー・承認ゲート適用、同時実行は最大 4 件）。
+- **統合された実行制御**：対象 Scope のホワイトリスト（HTTP リダイレクト各ホップ再検証、ターミナル CIDR／範囲チェック、`safety.allow_public_targets = false` 時の名前解決失敗ホスト拒否）、作業ディレクトリ制限、`local` / `docker` / `mock` サンドボックス、および `auto` / `ask` / `deny` 承認ポリシーを備えます。
+- **複数 LLM Provider**：OpenAI 互換 API（DeepSeek / GLM / MiniMax / OpenAI 等）、Anthropic、Ollama、Mock、Scenario に対応します。
 
 ## アーキテクチャ
 

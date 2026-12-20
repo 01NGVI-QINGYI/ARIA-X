@@ -55,44 +55,18 @@
 
 ## 架构融合与演进关系
 
-### 紧凑谱系与融合图
+<p align="center">
+  <img src="assets/lineage.zh.svg" alt="ARIA-X 架构融合与谱系图" width="100%">
+</p>
 
-```mermaid
-flowchart LR
-    subgraph UP["上游思想来源"]
-        C["Cairn (AGPL-3.0)<br/>Fact/Intent 黑板<br/>OODA 推理闭环<br/>状态空间搜索"]
-        A["ARTEX (AGPL-3.0)<br/>双图分离与轨迹<br/>Planner 意图源<br/>Todo 链与审批门"]
-        P["PentAGI (MIT)<br/>专家角色委托<br/>多模型路由抽象<br/>隔离沙箱与记忆"]
-    end
+| 层次 | 来源 | 融合机制与 ARIA-X 补齐 | 模块 |
+| :--- | :--- | :--- | :--- |
+| **状态搜索** | **Cairn** | `Fact/Intent/Hint` 黑板与 OODA → SQLite WAL 持久化与资产锚点 | `store/` `engine/` |
+| **编排图谱** | **ARTEX** | Planner 单一意图、双图与 Todo → 15 表 Schema 与四维预算上限 | `engine/` `report/` |
+| **执行模型** | **PentAGI** | 专家委托、多模型与沙箱 → 纯标准库客户端、CJK TF-IDF 与 Scope 拦截 | `agents/` `tools/` `llm/` |
+| **控制验证** | **原创** | 离线靶场演示、浅/深零 CDN 控制台 → 默认回环、自动脱敏与全链路审计 | `server/` `web/` |
 
-    subgraph CORE["ARIA-X 核心层"]
-        ST["统一状态层<br/>store/ (SQLite)<br/>15 表 WAL 持久化<br/>探索图与资产图"]
-        OR["统一编排层<br/>engine/ 主循环<br/>四维预算与 Todo<br/>跨进程锁与续跑"]
-        EX["受控执行层<br/>agents · tools · llm<br/>31 工具与沙箱<br/>Scope 与 DNS 钉扎"]
-    end
-
-    OUT["可复现输出<br/>report · server · web<br/>证据链报告与审计<br/>本地 SSE 控制台"]
-
-    C --> ST
-    C --> OR
-    A --> ST
-    A --> OR
-    P --> EX
-    ST --> OUT
-    OR --> OUT
-    EX --> OUT
-```
-
-### 各层能力融合对照
-
-| 架构层次 | 思想来源 | 吸收的核心机制 | ARIA-X 补齐的工程与安全边界 | 对应源码目录 |
-| :--- | :--- | :--- | :--- | :--- |
-| **状态与搜索层** | **Cairn** | `Fact / Intent / Hint` 黑板；`bootstrap → reason → explore` 闭环；事实驱动而非任务列表驱动 | SQLite WAL 持久化、资产锚点关联（`anchors`）、跨运行状态持久化 | `src/aria_x/store/`<br/>`src/aria_x/engine/` |
-| **编排与图谱层** | **ARTEX** | Planner 唯一意图生成（防止 Worker 偏航）；探索图与资产图分离；跨唤醒 Todo 链；跨 Worker 轨迹检索；图驱动报告 | 统一 15 表 Schema、四维预算硬上限（时间 / Token / LLM / 工具调用） | `src/aria_x/engine/`<br/>`src/aria_x/report/` |
-| **执行与模型层** | **PentAGI** | `researcher / coder / adviser / memorist` 窄问题委托；多模型路由；沙箱终端；分层记忆 | 零依赖 Provider 实现、零依赖 CJK TF-IDF 检索、强制 Scope 与命令策略拦截 | `src/aria_x/agents/`<br/>`src/aria_x/tools/`<br/>`src/aria_x/llm/` |
-| **粘合与验证层** | **ARIA-X 原创** | 单一 `ToolRegistry` 拦截点、无 API Key 确定性离线靶场演示（`./aria-x demo`）、零 CDN 本地 SSE 控制台 | 默认仅绑定 `127.0.0.1`、自动脱敏（`redact_secrets`）、全链路 JSONL 与 SQLite 审计 | `src/aria_x/server/`<br/>`src/aria_x/web/` |
-
-更详细的逐项对比与取舍说明请参阅 [docs/FUSION.md](docs/FUSION.md)。
+详见 [docs/FUSION.md](docs/FUSION.md)。
 
 ---
 
@@ -372,7 +346,6 @@ ARIA-X/
 ## 致谢与许可证声明
 
 - **上游思想来源**：致谢 **ARTEX**（[Autumn-27](https://github.com/Autumn-27)，`0.3.15` / AGPL-3.0，含 [Norma](https://github.com/Autumn-27/Norma)、[ScopeSentry](https://github.com/Autumn-27/ScopeSentry)）、**Cairn**（[起零衍迹 / oritera](https://github.com/oritera/Cairn)，`0.2.1` / AGPL-3.0）与 **PentAGI**（[VXControl](https://github.com/vxcontrol/pentagi)，`v2.2.0` / MIT）。ARIA-X 以 Python 标准库独立实现其融合架构，归属与许可文本见 [NOTICE.md](NOTICE.md) 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
-- **AI 辅助开发**：架构收敛、代码实现、480 项单元测试、离线演示与三语文档由 **DeepSeek Harness**（DeepSeek-V4.1-Flash-1017、DeepSeek-V4.1-Flash-1214、GLM-5.3）辅助完成，多轮独立只读代码复核由 **Antigravity（gemini-4-neon）** 执行；架构取舍、安全边界与最终代码由维护者审阅把关。
 - **开源许可证（AGPL-3.0-or-later）**：完整条款见 [LICENSE](LICENSE)。依据 AGPL-3.0 第 13 条，若作为网络服务提供须提供对应完整源码，分发镜像/二进制须附带 `LICENSE` 与 `NOTICE.md`。
 - **使用边界与免责声明（作者补充约定）**：
   - **允许**：源码阅读、架构学习、安全教学、学术研究，以及在**完全隔离的本地实验环境**中进行原理验证与项目自身改进。

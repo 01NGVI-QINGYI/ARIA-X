@@ -38,43 +38,17 @@
 
 **ARIA-X** は、自律的な推論、制御されたツール実行、証拠の記録を一つのワークフローに統合する、**監査可能な状態空間推論エンジン**です。ローカルおよび隔離された実験環境でのセキュリティ研究を支援し、調査の意図から検証結果、レポートまでを追跡できます。実行時は **CPython 3.11 以上の標準ライブラリのみ**で動作します。
 
-ARIA-X は **ARTEX、Cairn、PentAGI** の設計思想を取り入れ、永続化された状態モデル、実行制御、監査機構を備えた Python ランタイムとして独立に実装されています。
+ARIA-X は **ARTEX、Cairn、PentAGI** の設計思想を取り入れ、標準ライブラリのみで独立実装した Python ランタイムです（詳細は [NOTICE.md](NOTICE.md)・[THIRD_PARTY.md](THIRD_PARTY.md)・[docs/FUSION.md](docs/FUSION.md)）：
 
-| 参考プロジェクト | 参考にした設計思想 | ライセンス |
+<p align="center">
+  <img src="assets/lineage.ja.svg" alt="ARIA-X 設計系譜と統合図" width="100%">
+</p>
+
+| 参考元 | 取り入れた設計思想 | ライセンス |
 | :--- | :--- | :--- |
-| **[ARTEX](https://github.com/Autumn-27)**（Autumn-27、元のリポジトリは削除済み） | 探索グラフと資産グラフの分離、Planner による Intent 生成、Todo チェーン、実行トレース、承認ゲート | AGPL-3.0 |
-| **[Cairn](https://github.com/oritera/Cairn)**（oritera） | `Fact / Intent / Hint` のブラックボード、OODA ループ、状態空間探索 | AGPL-3.0 |
-| **[PentAGI](https://github.com/vxcontrol/pentagi)**（VXControl） | 専門エージェントの役割分担、LLM Provider 抽象化、サンドボックス、記憶検索 | MIT |
-
-詳細な出典と設計上の相違点は [NOTICE.md](NOTICE.md)、[THIRD_PARTY.md](THIRD_PARTY.md)、[docs/FUSION.md](docs/FUSION.md) を参照してください。
-
-### 設計系譜と統合図
-
-```mermaid
-flowchart LR
-    subgraph UP["上流の設計思想"]
-        C["Cairn (AGPL-3.0)<br/>Fact/Intent 黒板<br/>OODA 推論ループ<br/>状態空間探索"]
-        A["ARTEX (AGPL-3.0)<br/>デュアルグラフ<br/>Planner 単一意図<br/>Todo と承認ゲート"]
-        P["PentAGI (MIT)<br/>専門ロール委任<br/>LLM ルータ抽象<br/>隔離実行と記憶"]
-    end
-
-    subgraph CORE["ARIA-X コア層"]
-        ST["統合状態層<br/>store/ (SQLite)<br/>15 表 WAL 永続化<br/>探索・資産グラフ"]
-        OR["統合制御層<br/>engine/ ループ<br/>4次元予算と Todo<br/>排他ロックと再開"]
-        EX["制御実行層<br/>agents · tools · llm<br/>31 ツールと隔離<br/>Scope + DNS 固定"]
-    end
-
-    OUT["再現可能な成果物<br/>report · server · web<br/>証拠付きレポート<br/>監査 + SSE 画面"]
-
-    C --> ST
-    C --> OR
-    A --> ST
-    A --> OR
-    P --> EX
-    ST --> OUT
-    OR --> OUT
-    EX --> OUT
-```
+| **[ARTEX](https://github.com/Autumn-27)** | デュアルグラフ、Planner 単一意図、Todo・承認ゲート | AGPL-3.0 |
+| **[Cairn](https://github.com/oritera/Cairn)** | `Fact/Intent/Hint` 黒板、OODA 状態空間探索 | AGPL-3.0 |
+| **[PentAGI](https://github.com/vxcontrol/pentagi)** | 専門エージェント委任、LLM ルータ、隔離実行と記憶 | MIT |
 
 ## 主な機能（v0.7.0）
 

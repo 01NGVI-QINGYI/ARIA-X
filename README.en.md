@@ -55,44 +55,18 @@ Each verification engagement follows an auditable **directed state-space search*
 
 ## Architectural Lineage & Fusion
 
-### Compact Lineage Diagram
+<p align="center">
+  <img src="assets/lineage.svg" alt="ARIA-X architectural lineage and fusion" width="100%">
+</p>
 
-```mermaid
-flowchart LR
-    subgraph UP["Upstream Lineage"]
-        C["Cairn (AGPL-3.0)<br/>Fact/Intent Board<br/>OODA Reasoning<br/>State-Space Search"]
-        A["ARTEX (AGPL-3.0)<br/>Dual Graph + Traces<br/>Planner Intents<br/>Todos + Approvals"]
-        P["PentAGI (MIT)<br/>Specialist Team<br/>Provider Router<br/>Sandbox + Memory"]
-    end
+| Layer | Source | Fusion &amp; Added Safeguards | Path |
+| :--- | :--- | :--- | :--- |
+| **State &amp; Search** | **Cairn** | `Fact/Intent/Hint` blackboard &amp; OODA → SQLite WAL &amp; asset anchors | `store/` `engine/` |
+| **Orchestration** | **ARTEX** | Planner intents, dual graph &amp; Todos → 15-table schema &amp; 4D budgets | `engine/` `report/` |
+| **Execution &amp; LLM** | **PentAGI** | Specialists, router &amp; sandbox → stdlib clients, CJK TF-IDF &amp; Scope gate | `agents/` `tools/` `llm/` |
+| **Control &amp; UI** | **Native** | Offline demo, Light/Dark zero-CDN SPA → loopback default, redaction &amp; audit | `server/` `web/` |
 
-    subgraph CORE["ARIA-X Core"]
-        ST["Unified State<br/>store/ (SQLite)<br/>15-Table WAL Store<br/>Exploration + Assets"]
-        OR["Orchestration<br/>engine/ Loop<br/>4D Budgets + Todos<br/>Lock + Resume"]
-        EX["Guarded Execution<br/>agents · tools · llm<br/>31 Tools + Sandbox<br/>Scope + DNS Pin"]
-    end
-
-    OUT["Outputs<br/>report · server · web<br/>Evidence Reports<br/>Audit + SSE Console"]
-
-    C --> ST
-    C --> OR
-    A --> ST
-    A --> OR
-    P --> EX
-    ST --> OUT
-    OR --> OUT
-    EX --> OUT
-```
-
-### Capability Fusion Matrix
-
-| Layer | Inspiration | Adopted Mechanism | Added by ARIA-X | Package Path |
-| :--- | :--- | :--- | :--- | :--- |
-| **State & Search** | **Cairn** | `Fact / Intent / Hint` blackboard; `bootstrap → reason → explore` OODA loop; fact-centric state | SQLite WAL persistence, asset anchors (`anchors`), durable state across runs | `src/aria_x/store/`<br/>`src/aria_x/engine/` |
-| **Orchestration & Graph** | **ARTEX** | Planner as sole intent generator; exploration vs. asset graph separation; cross-wakeup Todo chain; cross-worker trace search; graph-driven reports | Unified 15-table schema, four-dimensional budget ceilings (time / tokens / LLM calls / tool calls) | `src/aria_x/engine/`<br/>`src/aria_x/report/` |
-| **Execution & Models** | **PentAGI** | Narrow delegation (`researcher / coder / adviser / memorist`); multi-provider routing; sandboxed terminal; layered memory | Zero-dependency LLM clients, CJK-aware TF-IDF retrieval, mandatory Scope and command-policy gates | `src/aria_x/agents/`<br/>`src/aria_x/tools/`<br/>`src/aria_x/llm/` |
-| **Glue & Verification** | **ARIA-X Native** | Single `ToolRegistry` enforcement point, deterministic offline demo (`./aria-x demo`) requiring no API key, zero-CDN local SSE console | Loopback-only binding (`127.0.0.1`), automatic secret redaction, end-to-end JSONL and SQLite auditing | `src/aria_x/server/`<br/>`src/aria_x/web/` |
-
-For an item-by-item comparison with upstream systems, see [docs/FUSION.md](docs/FUSION.md).
+See [docs/FUSION.md](docs/FUSION.md) for the full comparison.
 
 ---
 
@@ -374,7 +348,6 @@ ARIA-X/
 ## Acknowledgements & License
 
 - **Upstream Lineage**: Built with gratitude to **ARTEX** ([Autumn-27](https://github.com/Autumn-27), `0.3.15` / AGPL-3.0, incl. [Norma](https://github.com/Autumn-27/Norma), [ScopeSentry](https://github.com/Autumn-27/ScopeSentry)), **Cairn** ([oritera/Cairn](https://github.com/oritera/Cairn), `0.2.1` / AGPL-3.0), and **PentAGI** ([vxcontrol/pentagi](https://github.com/vxcontrol/pentagi), `v2.2.0` / MIT). ARIA-X independently implements the fused architecture on the Python standard library; attribution and license notices are in [NOTICE.md](NOTICE.md) and [THIRD_PARTY.md](THIRD_PARTY.md).
-- **AI Development Assistance**: Architectural consolidation, implementation, 480 unit tests, offline demo, and trilingual docs were developed with assistance from **DeepSeek Harness** (DeepSeek-V4.1-Flash-1017, DeepSeek-V4.1-Flash-1214, GLM-5.3), with independent read-only review rounds by **Antigravity (gemini-4-neon)**; all trade-offs, safety boundaries, and final code were reviewed by the maintainer.
 - **Open-Source License (`AGPL-3.0-or-later`)**: Full text in [LICENSE](LICENSE). Under AGPL-3.0 Section 13, network-accessible deployments must provide corresponding source code, and distributed binaries/images must include `LICENSE` and `NOTICE.md`.
 - **Usage Boundaries & Disclaimer (Supplementary Author Terms)**:
   - **Permitted**: Source reading, architecture study, teaching, academic research, and principle-level verification inside a **fully isolated local environment** plus non-offensive improvements to this repository.

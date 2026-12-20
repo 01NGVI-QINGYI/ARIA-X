@@ -371,6 +371,7 @@ function makeNode(tag, attrs = {}) {
   return {
     tagName: tag.toUpperCase(), id: attrs.id || "", className: "", hidden: false, disabled: false,
     checked: false, value: attrs.value || "", textContent: "", placeholder: "", style: {}, dataset: {},
+    scrollTop: 0, scrollHeight: 0,
     children: [], options: [], _attrs: Object.assign({}, attrs),
     classList: { _s: new Set(), add(...xs){xs.forEach(x=>this._s.add(x));}, remove(...xs){xs.forEach(x=>this._s.delete(x));}, toggle(x,f){ if(f===undefined){this._s.has(x)?this._s.delete(x):this._s.add(x);} else if(f) this._s.add(x); else this._s.delete(x); }, contains(x){return this._s.has(x);} },
     setAttribute(k, v){ this._attrs[k] = String(v); }, getAttribute(k){ return this._attrs[k] ?? null; }, removeAttribute(k){ delete this._attrs[k]; },
@@ -394,13 +395,18 @@ const ctx = {
   },
   window: { location: { hash: "" }, addEventListener(){}, setTimeout(){ return 1; }, clearTimeout(){}, setInterval(){ return 1; }, clearInterval(){}, history: { replaceState(){} }, scrollTo(){}, confirm(){ return true; } },
   localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k,v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
-  fetch: async () => ({ ok: true, status: 200, text: async () => "{}" }),
+  fetch: async (url) => {
+    const u = String(url || "");
+    if (u.includes("/approvals")) return { ok: true, status: 200, text: async () => "[]" };
+    if (u.endsWith("/hints")) return { ok: true, status: 201, text: async () => '{"ok":true}' };
+    return { ok: true, status: 200, text: async () => '{"project":{"id":"p1","name":"Lab","status":"active"},"findings":[],"assets":[],"todos":[],"runs":[]}' };
+  },
   URL: { createObjectURL: () => "blob:0", revokeObjectURL: () => {} },
   Blob: class {},
   console, encodeURIComponent, decodeURIComponent, Set, Map, Array, Object, String, Number, Boolean, Date, Math, JSON, Error, Promise,
 };
 vm.runInNewContext(i18nCode, ctx);
-const patched = appCode.replace(/\}\)\(\);\s*$/, "  globalThis.__V070__ = { state, setTheme, renderCoverage, parseAiSnippet, buildLlmToml, zoomGraph, fitGraph };\n})();");
+const patched = appCode.replace(/\}\)\(\);\s*$/, "  globalThis.__V070__ = { state, setTheme, renderCoverage, parseAiSnippet, buildLlmToml, zoomGraph, fitGraph, submitHint, onSseEvent, scrollDrawerSseToLatest, setDrawerSseFilter };\n})();");
 vm.runInNewContext(patched, ctx);
 
 const api = ctx.__V070__;
@@ -416,11 +422,18 @@ api.state.coverage = {
     { id: "a1", kind: "endpoint", value: "http://127.0.0.1/a", probed: true },
     { id: "a2", kind: "share", value: "\\\\10.0.0.1\\SYSVOL", probed: false },
   ],
-  chains: [{ index: 1, finding_count: 2, steps: [{ step_type: "finding", id: "f1", kind: "finding", severity: "high", label: "Step 1", node_id: "f1" }] }],
+  chains: [{ index: 1, finding_count: 2, steps: [
+    { step_type: "finding", id: "f1", kind: "finding", severity: "high", label: "Step 1", node_id: "f1" },
+    { step_type: "finding", id: "f2", kind: "finding", severity: "critical", label: "Step 2", node_id: "f2" },
+  ] }],
 };
 api.renderCoverage();
 assert.strictEqual(byId["cov-ring-pct"].textContent, "33%");
 assert.strictEqual(byId["tab-coverage-pct"].textContent, "33%");
+const chainStepsNode = byId["cov-chains-list"].children[0].children[1];
+const arrowNodes = chainStepsNode.children.filter((n) => n.className === "chain-arrow");
+assert.strictEqual(arrowNodes.length, 1, "multi-step chain must render vertical arrow separator");
+assert.strictEqual(arrowNodes[0].textContent, "↓", "chain arrow must use downward vertical arrow");
 
 const parsed = api.parseAiSnippet('[llm]\nprovider = "openai"\nmodel = "deepseek-flash"\nbase_url = "https://api.deepseek.com"\n');
 assert.strictEqual(parsed.provider, "openai");
@@ -436,7 +449,52 @@ api.zoomGraph(1.5);
 assert.strictEqual(byId["graph-zoom-pct"].textContent, "150%");
 api.fitGraph();
 assert.strictEqual(byId["graph-zoom-pct"].textContent, "100%");
-console.log("V070_CONSOLE_VM_OK");
+
+// 3) Drawer SSE auto-scroll to latest on hint send + filter reset + non-hijack on background events
+const feed = byId["drawer-sse-feed"] ||= makeNode("div", { id: "drawer-sse-feed" });
+const scrollCalls = [];
+feed.scrollTo = (opts) => {
+  scrollCalls.push(opts);
+  if (opts && typeof opts.top === "number") feed.scrollTop = opts.top;
+};
+
+// 3a) SSE live hint event scrolls feed smoothly to top (0)
+feed.scrollTop = 420;
+api.state.sseConnectedAt = Date.now() - 2000;
+api.onSseEvent({ type: "hint", lastEventId: "ev-h1", data: JSON.stringify({ content: "check /admin" }) });
+assert.strictEqual(feed.scrollTop, 0, "hint SSE event must scroll drawer feed back to top");
+assert.strictEqual(scrollCalls.length, 1);
+assert.strictEqual(scrollCalls[0].top, 0);
+assert.strictEqual(scrollCalls[0].behavior, "smooth");
+assert.ok(feed.children[0].className.includes("tone-hint"), "newest hint card should be prepended at index 0");
+
+// 3b) Background non-hint tool event does not hijack scroll when user scrolled down
+feed.scrollTop = 420;
+const callsBeforeTool = scrollCalls.length;
+api.onSseEvent({ type: "tool.result", lastEventId: "ev-t1", data: JSON.stringify({ message: "probe ok" }) });
+assert.strictEqual(feed.scrollTop, 420, "background tool event must not hijack user scroll position");
+assert.strictEqual(scrollCalls.length, callsBeforeTool);
+
+// 3c) submitHint resets incompatible 'tools' filter to 'all' and smoothly scrolls to latest
+(async () => {
+  api.setDrawerSseFilter("tools");
+  assert.strictEqual(api.state.drawerSseFilter, "tools");
+  api.state.projectId = "p1";
+  api.state.sseConnected = false;
+  byId["hint-input"] = makeNode("textarea", { id: "hint-input", value: "focus 10.10.0.7" });
+  feed.scrollTop = 360;
+  const callsBeforeSubmit = scrollCalls.length;
+  await api.submitHint({ preventDefault() {} });
+  assert.strictEqual(api.state.drawerSseFilter, "all", "submitHint must switch away from tools filter so hint is visible");
+  assert.strictEqual(feed.scrollTop, 0, "submitHint must scroll drawer feed to latest at top");
+  assert.ok(scrollCalls.length > callsBeforeSubmit, "submitHint must invoke scrollTo");
+  assert.strictEqual(scrollCalls[scrollCalls.length - 1].behavior, "smooth");
+  assert.ok(feed.children[0].className.includes("tone-hint"), "submitted hint card should be at top of feed");
+  console.log("V070_CONSOLE_VM_OK");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
 """
         proc = subprocess.run(
             [NODE, "-e", script, str(I18N_JS), str(APP_JS)],

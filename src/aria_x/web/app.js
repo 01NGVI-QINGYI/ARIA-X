@@ -556,7 +556,11 @@
     state.projectId = projectId || "";
     localStorage.setItem(STORAGE.project, state.projectId);
     const select = $("project-select");
-    if (select) select.value = state.projectId;
+    if (select) {
+      select.value = state.projectId;
+      const activeProj = state.projects.find((p) => p.id === state.projectId);
+      select.title = activeProj ? (activeProj.name || activeProj.id) : "";
+    }
     state.refreshSeq += 1;
     state.refreshing = false;
     state.detail = null;
@@ -1042,6 +1046,9 @@
     const input = $("hint-input");
     const content = input.value.trim();
     if (!content) { toast(t("toast.writeHintFirst"), "warn"); return; }
+    if (!passesDrawerSseFilter({ type: "hint" })) {
+      setDrawerSseFilter("all");
+    }
     const button = $("hint-submit");
     button.disabled = true;
     try {
@@ -1056,8 +1063,9 @@
           type: "hint",
           ts: new Date().toISOString(),
           data: { message: content },
-        }, { animate: true });
+        }, { animate: true, scrollToTop: true });
       }
+      scrollDrawerSseToLatest({ smooth: true });
       toast(t("toast.hintRecorded"));
       await refreshProject();
     } catch (error) {
@@ -1443,7 +1451,11 @@
 
         const stepsRow = el("div", "chain-steps");
         steps.forEach((step, idx) => {
-          if (idx > 0) stepsRow.appendChild(el("span", "chain-arrow", "→"));
+          if (idx > 0) {
+            const arrow = el("span", "chain-arrow", "↓");
+            arrow.setAttribute("aria-hidden", "true");
+            stepsRow.appendChild(arrow);
+          }
           const label = step.label || step.title || step.id || "step";
           const prefix = step.step_type === "asset" ? "" : `[${labelNodeKind(step.kind || "finding")}] `;
           const btn = el("button", "chain-step-btn", `${prefix}${label}`);
@@ -2193,9 +2205,33 @@
     return card;
   }
 
-  function appendDrawerSseItem(item, { animate = false } = {}) {
+  function scrollDrawerSseToLatest({ smooth = true } = {}) {
+    const feed = $("drawer-sse-feed");
+    if (!feed) return;
+    const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const useSmooth = Boolean(smooth && !reduced);
+    if (typeof feed.scrollTo === "function") {
+      feed.scrollTo({ top: 0, behavior: useSmooth ? "smooth" : "auto" });
+    }
+    if (!useSmooth || typeof feed.scrollTo !== "function") {
+      feed.scrollTop = 0;
+    }
+  }
+
+  function setDrawerSseFilter(filter) {
+    const next = filter || "all";
+    state.drawerSseFilter = next;
+    for (const p of document.querySelectorAll("[data-sse-filter]")) {
+      p.classList.toggle("is-active", (p.getAttribute("data-sse-filter") || "all") === next);
+    }
+    renderDrawerSseFeed();
+  }
+
+  function appendDrawerSseItem(item, { animate = false, scrollToTop = false } = {}) {
     const feed = $("drawer-sse-feed");
     if (!feed || !passesDrawerSseFilter(item)) return;
+    const wasNearTop = (Number(feed.scrollTop) || 0) <= 48;
     const empty = $("drawer-sse-empty");
     if (empty) empty.hidden = true;
     const card = buildDrawerSseCard(item, { animate });
@@ -2205,6 +2241,11 @@
       const last = feed.lastElementChild || feed.children[feed.children.length - 1];
       if (!last || last.id === "drawer-sse-empty") break;
       last.remove();
+    }
+    if (scrollToTop) {
+      scrollDrawerSseToLatest({ smooth: true });
+    } else if (animate && wasNearTop) {
+      scrollDrawerSseToLatest({ smooth: false });
     }
   }
 
@@ -2321,7 +2362,7 @@
     if (!state.timelinePaused) appendTimelineItem(item);
     // Animate genuinely live incoming events (and always animate freshly submitted hints)
     const isLiveNew = (state.sseConnectedAt > 0 && (Date.now() - state.sseConnectedAt) > 400) || item.type === "hint";
-    appendDrawerSseItem(item, { animate: isLiveNew });
+    appendDrawerSseItem(item, { animate: isLiveNew, scrollToTop: item.type === "hint" });
     maybeRefreshForEvent(item.type);
   }
 
@@ -3093,11 +3134,7 @@
     // Drawer SSE filters
     for (const pill of document.querySelectorAll("[data-sse-filter]")) {
       pill.addEventListener("click", () => {
-        state.drawerSseFilter = pill.getAttribute("data-sse-filter") || "all";
-        for (const p of document.querySelectorAll("[data-sse-filter]")) {
-          p.classList.toggle("is-active", p === pill);
-        }
-        renderDrawerSseFeed();
+        setDrawerSseFilter(pill.getAttribute("data-sse-filter") || "all");
       });
     }
 

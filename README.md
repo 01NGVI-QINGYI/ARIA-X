@@ -25,15 +25,23 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-480%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-481%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
 <p align="center">
-  <img src="assets/console-overview.zh.png" alt="ARIA-X v0.7.0 本地 Web 控制台总览（浅色主题）" width="100%">
+  <strong>▶ 在线交互体验（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">立即打开 ARIA-X v0.7.0 Web 控制台 Demo →</a></strong><br>
+  <sub>纯浏览器离线沙箱 · 合成实验数据 · 支持实时模拟运行、探索图谱缩放、审批决策、导入 AI 与浅/深三语切换</sub>
+</p>
+
+<p align="center">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
+    <img src="assets/console-overview.zh.png" alt="ARIA-X v0.7.0 本地 Web 控制台总览（浅色主题）— 点击体验在线交互 Demo" width="100%">
+  </a>
 </p>
 <p align="center">
-  <sub>ARIA-X v0.7.0 全新浅/深双主题三栏离线控制台 · 中/英/日自动识别 · 零 CDN（完整变更见 <a href="CHANGELOG.md">CHANGELOG.md</a>）</sub>
+  <sub>点击上方截图体验在线 Demo · 零 CDN 原生三栏控制台 · 完整变更见 <a href="CHANGELOG.md">CHANGELOG.md</a></sub>
 </p>
 
 ---
@@ -311,7 +319,7 @@ docker run --rm -p 127.0.0.1:8787:8787 --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.7.0
 
-bash scripts/verify.sh          # 运行全部 480 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 481 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试 · bash scripts/dev.sh doctor（环境自检）
 ```
 
@@ -333,7 +341,7 @@ ARIA-X/
 ├── aria-x                     # 免安装启动器（自动定位 Python 并设置 PYTHONPATH）
 ├── pyproject.toml             # 包元数据配置（无第三方运行时依赖）
 ├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 个内置工具) / llm / memory / report / server / web
-├── tests/                     # 480 个单元与集成测试
+├── tests/                     # 481 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图

@@ -21,8 +21,8 @@ change, but persisted schema changes will include a migration note.
 ### Changed
 
 - Updated `configs/aria-x.example.toml` provider comments to current flagship models (`deepseek-flash`, `deepseek-v4-pro`, `glm-5.4`, `MiniMax-M4`, `claude-sonnet-5-5`, `gpt-6.3-astra`, `qwen4`).
-- Refreshed all console screenshots in `assets/` from the redesigned v0.7.0 Web Console (Light & Dark themes, Overview, Exploration Graph, Coverage & Attack Chains, Findings, and Import AI modal) and added opening v0.7.0 release highlights to `README.md`, `README.en.md`, and `README.ja.md`.
-- Test count: 480 (was 472).
+- Refreshed all console screenshots in `assets/` from the redesigned v0.7.0 Web Console (Light & Dark themes, Overview, Exploration Graph, Coverage & Attack Chains, Findings, and Import AI modal) and added an interactive GitHub Pages browser demo (`scripts/build_pages_demo.py`, `demo/demo-api.js`, `.github/workflows/pages.yml`) linked from `README.md`, `README.en.md`, and `README.ja.md`.
+- Test count: 481 (was 472).
 
 ## [0.6.0] — 2026-12-19
 

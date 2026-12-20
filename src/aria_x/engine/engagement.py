@@ -243,11 +243,55 @@ class Engagement:
             raise
         return run.id
 
+    def resume_background(self, run_id: str | None = None, *, project_id: str | None = None) -> str:
+        """Resume an unfinished run on a daemon thread and return its run id."""
+        self._ensure_open()
+        run = self.store.get_run(run_id) if run_id else self.store.latest_resumable_run(project_id)
+        if run is None:
+            cancelled = self.store.latest_resumable_run(
+                project_id, statuses=("cancelled",))
+            if cancelled is not None:
+                raise ConfigError(
+                    f"the most recent run was cancelled by the operator; "
+                    f"pass its id to resume it: aria-x run --resume {cancelled.id}")
+            raise NotFound(f"no resumable run for {run_id or project_id or 'any project'}")
+        if project_id and run.project_id != project_id:
+            raise ConfigError(
+                f"run {run.id} belongs to project {run.project_id}, not {project_id}")
+        if run.status not in _RESUMABLE_STATUSES:
+            raise ConfigError(
+                f"run {run.id} is {run.status!r}; resumable states are "
+                f"{', '.join(sorted(_RESUMABLE_STATUSES))}")
+        project = self.store.get_project(run.project_id)
+        if project is None:
+            raise NotFound(f"project not found: {run.project_id}")
+        self._assert_authorized(project)
+        self._assert_no_active_run(project.id)
+        lock = self._acquire_project_lock(project.id)
+        try:
+            self.store.update_run(run.id, status="running", error="", ended_at="")
+            run = self.store.get_run(run.id)
+            handle = _RunHandle(run_id=run.id, project_id=project.id, cancel=threading.Event())
+            thread = threading.Thread(
+                target=self._background_main,
+                args=(project, run, handle, None, lock),
+                kwargs={"resume": True},
+                name=f"aria-x-resume-{run.id}", daemon=True)
+            handle.thread = thread
+            with self._lock:
+                self._runs[run.id] = handle
+            thread.start()
+        except BaseException:
+            self._release_project_lock(lock)
+            raise
+        return run.id
+
     def _background_main(self, project: Project, run: Run, handle: _RunHandle,
-                         goal: str | None = None, lock: Any = None) -> None:
+                         goal: str | None = None, lock: Any = None, *,
+                         resume: bool = False) -> None:
         outcome: RunOutcome | None = None
         try:
-            outcome = self._execute(project, run, handle, goal=goal)
+            outcome = self._execute(project, run, handle, goal=goal, resume=resume)
         except Exception as exc:  # noqa: BLE001
             handle.error = f"{type(exc).__name__}: {exc}"
             self._mark_failed(run.id, exc)
@@ -262,7 +306,7 @@ class Engagement:
     def _execute(self, project: Project, run: Run, handle: _RunHandle, *,
                  goal: str | None, resume: bool = False) -> RunOutcome:
         orchestrator = Orchestrator(
-            self.config, store=self.store, events=self.events,
+            copy.deepcopy(self.config), store=self.store, events=self.events,
             provider=self._resolve_provider(), cancel=handle.cancel)
         return orchestrator.run(project, run, goal=goal, resume=resume)
 

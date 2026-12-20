@@ -19,13 +19,15 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from .. import TAGLINE, __version__
 from ..config import AriaXConfig, sanitize_url_for_display
+from ..engine.context import summarize_coverage
 from ..errors import AriaXError, ConfigError, NotFound
 from ..events import APPROVAL_DECIDED, HINT, EventBus
 from ..models import Message, Node, Project, Run
+from ..report.render import extract_attack_chains
 from ..store import Store
 from ..util import json_dumps, new_id, now_iso
 
@@ -211,18 +213,22 @@ class Api:
         return [
             ("GET", re.compile(r"/api/health"), self.health),
             ("GET", re.compile(r"/api/config"), self.get_config),
+            ("POST", re.compile(r"/api/config/llm"), self.update_llm_config),
             ("GET", re.compile(r"/api/projects"), self.list_projects),
             ("POST", re.compile(r"/api/projects"), self.create_project),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)"), self.get_project),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/graph"), self.get_graph),
+            ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/coverage"), self.get_coverage),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/traces"), self.get_traces),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/audit"), self.get_audit),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/report"), self.get_project_report),
             ("POST", re.compile(r"/api/projects/(?P<project_id>[^/]+)/runs"), self.start_run),
+            ("POST", re.compile(r"/api/projects/(?P<project_id>[^/]+)/resume"), self.resume_project),
             ("POST", re.compile(r"/api/projects/(?P<project_id>[^/]+)/hints"), self.add_hint),
             ("GET", re.compile(r"/api/projects/(?P<project_id>[^/]+)/events"), self.stream_events),
             ("GET", re.compile(r"/api/runs/(?P<run_id>[^/]+)"), self.get_run),
             ("POST", re.compile(r"/api/runs/(?P<run_id>[^/]+)/stop"), self.stop_run),
+            ("POST", re.compile(r"/api/runs/(?P<run_id>[^/]+)/resume"), self.resume_run),
             ("GET", re.compile(r"/api/approvals"), self.list_approvals),
             ("POST", re.compile(r"/api/approvals/(?P<approval_id>[^/]+)"), self.decide_approval),
             ("GET", re.compile(r"/api/report/(?P<run_id>[^/]+)"), self.get_run_report),
@@ -268,7 +274,111 @@ class Api:
         data["tools"] = self.tool_catalog()
         data["scope_summary"] = self.scope_summary()
         data["auth_required"] = bool(self.config.server.auth_token)
+        data["api_key_configured"] = bool(getattr(self.config.llm, "api_key", ""))
         return Response.json(data)
+
+    def update_llm_config(self, *, body: Mapping[str, Any], **_kwargs: Any) -> Response:
+        """Update the active runtime LLM provider/model settings safely.
+
+        The API key is accepted over the authenticated control plane, stored
+        in-memory on ``config.llm`` for subsequent runs, and NEVER echoed back
+        or written into audit logs.
+        """
+        allowed_providers = {"mock", "scenario", "openai", "anthropic", "ollama"}
+        provider = _body_str(body, "provider", max_len=40).lower() or self.config.llm.provider
+        if provider not in allowed_providers:
+            raise RequestError(
+                f"field 'provider' must be one of {', '.join(sorted(allowed_providers))}")
+
+        model = _body_str(body, "model", max_len=200)
+        if not model:
+            model = self.config.llm.model or ("mock" if provider == "mock" else "")
+        if not model:
+            raise RequestError("field 'model' must not be empty")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in model):
+            raise RequestError("field 'model' contains invalid control characters")
+
+        base_url = self.config.llm.base_url
+        if "base_url" in body:
+            raw_url = _body_str(body, "base_url", max_len=500)
+            if raw_url:
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_url):
+                    raise RequestError("field 'base_url' contains invalid control characters")
+                parts = urlsplit(raw_url)
+                if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+                    raise RequestError("field 'base_url' must be an http:// or https:// URL")
+            base_url = raw_url
+
+        temperature = self.config.llm.temperature
+        if "temperature" in body and body.get("temperature") is not None:
+            try:
+                temp_val = float(body["temperature"])
+            except (TypeError, ValueError):
+                raise RequestError("field 'temperature' must be a number") from None
+            if not (0.0 <= temp_val <= 2.0):
+                raise RequestError("field 'temperature' must be between 0.0 and 2.0")
+            temperature = temp_val
+
+        max_tokens = self.config.llm.max_tokens
+        if "max_tokens" in body and body.get("max_tokens") is not None:
+            try:
+                tok_val = int(body["max_tokens"])
+            except (TypeError, ValueError):
+                raise RequestError("field 'max_tokens' must be an integer") from None
+            if not (64 <= tok_val <= 200_000):
+                raise RequestError("field 'max_tokens' must be between 64 and 200000")
+            max_tokens = tok_val
+
+        role_models = dict(self.config.llm.role_models or {})
+        if "role_models" in body and body.get("role_models") is not None:
+            raw_roles = body.get("role_models")
+            if not isinstance(raw_roles, Mapping):
+                raise RequestError("field 'role_models' must be an object")
+            if len(raw_roles) > 16:
+                raise RequestError("field 'role_models' may specify at most 16 roles")
+            cleaned_roles: dict[str, str] = {}
+            for rk, rv in raw_roles.items():
+                key_s = str(rk or "").strip()[:40]
+                val_s = str(rv or "").strip()[:200]
+                if key_s and val_s:
+                    cleaned_roles[key_s] = val_s
+            role_models = cleaned_roles
+
+        api_key = self.config.llm.api_key
+        if body.get("clear_api_key") is True:
+            api_key = ""
+        elif "api_key" in body and body.get("api_key") is not None:
+            new_key = _body_str(body, "api_key", max_len=2000)
+            if new_key:
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in new_key):
+                    raise RequestError("field 'api_key' contains invalid control characters")
+                api_key = new_key
+
+        targets = [self.config.llm]
+        eng_cfg = getattr(self.engagement, "config", None)
+        if eng_cfg is not None and getattr(eng_cfg, "llm", None) is not None and eng_cfg.llm is not self.config.llm:
+            targets.append(eng_cfg.llm)
+        for llm_cfg in targets:
+            llm_cfg.provider = provider
+            llm_cfg.model = model
+            llm_cfg.base_url = base_url
+            llm_cfg.temperature = temperature
+            llm_cfg.max_tokens = max_tokens
+            llm_cfg.role_models = dict(role_models)
+            llm_cfg.api_key = api_key
+
+        # If engagement caches a provider name string, update it so next run resolves cleanly.
+        if isinstance(getattr(self.engagement, "provider", None), str):
+            try:
+                self.engagement.provider = provider
+            except Exception:
+                pass
+
+        return Response.json({
+            "ok": True,
+            "llm": self.config.public_dict()["llm"],
+            "api_key_configured": bool(self.config.llm.api_key),
+        })
 
     def tool_catalog(self) -> list[dict[str, Any]]:
         """Best-effort tool catalog.
@@ -369,6 +479,21 @@ class Api:
         limit = _int_param(query, "limit", 120, 1, 400)
         return Response.json(self.store.graph_overview(project_id, node_limit=limit))  # type: ignore[union-attr]
 
+    def get_coverage(self, *, project_id: str, **_kwargs: Any) -> Response:
+        self.store.get_project(project_id)  # type: ignore[union-attr]
+        summary = summarize_coverage(self.store, project_id)  # type: ignore[arg-type]
+        chain_input = {
+            "nodes": [n.to_dict() for n in self.store.list_nodes(project_id, limit=2000)],  # type: ignore[union-attr]
+            "edges": [e.to_dict() for e in self.store.list_edges(project_id, limit=5000)],  # type: ignore[union-attr]
+            "assets": [a.to_dict() for a in self.store.list_assets(project_id, limit=2000)],  # type: ignore[union-attr]
+            "anchors": self.store.list_anchors(project_id),  # type: ignore[union-attr]
+        }
+        chains = extract_attack_chains(chain_input)
+        payload = dict(summary)
+        payload["project_id"] = project_id
+        payload["chains"] = chains
+        return Response.json(payload)
+
     # -- traces / audit / export ----------------------------------------
 
     def get_traces(self, *, project_id: str, query: Mapping[str, Sequence[str]],
@@ -447,6 +572,42 @@ class Api:
             except Exception:
                 pass
         return Response.json({"ok": True, "run_id": run_id})
+
+    def resume_run(self, *, run_id: str, **_kwargs: Any) -> Response:
+        run = self.store.get_run(run_id)  # type: ignore[union-attr]
+        resumer = getattr(self.engagement, "resume_background", None)
+        if not callable(resumer):
+            raise ConfigError("this engagement cannot resume background jobs")
+        resumed_id = resumer(run.id, project_id=run.project_id)
+        if not isinstance(resumed_id, str):
+            resumed_id = str(getattr(resumed_id, "id", "") or resumed_id)
+        try:
+            self.store.audit(run.project_id, "human", "run.resume", "allowed",  # type: ignore[union-attr]
+                             target=resumed_id)
+        except Exception:
+            pass
+        return Response.json({
+            "ok": True, "run_id": resumed_id, "project_id": run.project_id, "resumed": True,
+        })
+
+    def resume_project(self, *, project_id: str, body: Mapping[str, Any],
+                       **_kwargs: Any) -> Response:
+        project = self.store.get_project(project_id)  # type: ignore[union-attr]
+        run_id = _body_str(body, "run_id", max_len=200) or None
+        resumer = getattr(self.engagement, "resume_background", None)
+        if not callable(resumer):
+            raise ConfigError("this engagement cannot resume background jobs")
+        resumed_id = resumer(run_id, project_id=project.id)
+        if not isinstance(resumed_id, str):
+            resumed_id = str(getattr(resumed_id, "id", "") or resumed_id)
+        try:
+            self.store.audit(project.id, "human", "run.resume", "allowed",  # type: ignore[union-attr]
+                             target=resumed_id)
+        except Exception:
+            pass
+        return Response.json({
+            "ok": True, "run_id": resumed_id, "project_id": project.id, "resumed": True,
+        })
 
     # -- hints / approvals -----------------------------------------------
 

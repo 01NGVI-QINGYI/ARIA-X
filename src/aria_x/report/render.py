@@ -482,62 +482,49 @@ def _attack_path(
     return lines
 
 
-def compose_attack_chains(
+def extract_attack_chains(
     export: Mapping[str, Any],
-    nodes_by_id: Mapping[str, dict[str, Any]],
-    strings: Mapping[str, str],
-) -> list[str]:
-    """Compose multi-hop attack chains from finding→asset anchors and intent lineage.
+    nodes_by_id: Mapping[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Extract structured multi-hop attack chains from an exported project.
 
-    A "chain" is an ordered sequence of findings that share a lineage path:
-    finding_1 was proven by intent_1, which yielded fact_1, which spawned
-    intent_2, which proved finding_2, etc. The chain is rendered as a
-    narrative: ``asset_1 → finding_1 → asset_2 → finding_2 → …``
-    (v0.6.0).
+    Pure read-only helper shared by Markdown report rendering
+    (:func:`compose_attack_chains`) and the web console coverage endpoint
+    (``GET /api/projects/{project_id}/coverage``).
     """
+    if nodes_by_id is None:
+        nodes_by_id = {
+            str(n.get("id")): n
+            for n in _as_list(export.get("nodes"))
+            if isinstance(n, dict) and n.get("id")
+        }
     edges = [e for e in _as_list(export.get("edges")) if isinstance(e, dict)]
     anchors = _anchors(export)
     findings = _findings(export)
     assets = [a for a in _as_list(export.get("assets")) if isinstance(a, dict)]
     assets_by_id = {str(a.get("id")): a for a in assets}
-    findings_by_id = {str(f.get("id")): f for f in findings}
 
-    # Build the lineage graph: node → children (what this node produced).
-    children: dict[str, list[tuple[str, str]]] = {}  # node_id -> [(rel, dst_id)]
+    children: dict[str, list[tuple[str, str]]] = {}
     for edge in edges:
         src = str(edge.get("src_id"))
         dst = str(edge.get("dst_id"))
         rel = str(edge.get("rel") or "")
         children.setdefault(src, []).append((rel, dst))
 
-    def asset_label(asset_id: str) -> str:
-        asset = assets_by_id.get(asset_id, {})
-        kind = str(asset.get("kind") or "asset")
-        value = str(asset.get("value") or "")
-        return f"`{kind}: {_short_label(value, 40)}`" if value else f"`{kind}`"
-
-    def finding_label(finding: dict[str, Any]) -> str:
-        sev = str(finding.get("meta", {}).get("severity") or "info").upper()
-        return f"**[{sev}]** {_plain(finding.get('title'), 100)}"
-
-    # Walk from each finding that has NO upstream finding (chain start),
-    # following intent lineage downstream until no more findings.
     chains: list[list[dict[str, Any]]] = []
     seen_findings: set[str] = set()
 
     def trace_chain(start_finding: dict[str, Any]) -> list[dict[str, Any]]:
-        """Trace downstream from a finding through intent→fact→intent→finding."""
         chain = [start_finding]
         fid = str(start_finding.get("id"))
         seen_findings.add(fid)
         current = fid
-        for _ in range(20):  # depth cap
+        for _ in range(20):
             next_finding = None
-            for rel, dst in children.get(current, []):
+            for _rel, dst in children.get(current, []):
                 dst_node = nodes_by_id.get(dst, {})
                 if dst_node.get("kind") == "intent":
-                    # Follow the intent to its findings.
-                    for rel2, dst2 in children.get(dst, []):
+                    for _rel2, dst2 in children.get(dst, []):
                         dst2_node = nodes_by_id.get(dst2, {})
                         if dst2_node.get("kind") == "finding" and dst2 not in seen_findings:
                             next_finding = dst2_node
@@ -554,9 +541,6 @@ def compose_attack_chains(
             current = str(next_finding.get("id"))
         return chain
 
-    # Chain starts: findings that are NOT the downstream of another finding.
-    # A finding is "downstream" if an edge from an intent (proven by another
-    # finding) points to it. Only true chain heads get traced.
     downstream_findings: set[str] = set()
     for edge in edges:
         if edge.get("rel") == "proves":
@@ -564,8 +548,6 @@ def compose_attack_chains(
             src_node = nodes_by_id.get(src, {})
             if src_node.get("kind") == "intent":
                 dst = str(edge.get("dst_id"))
-                # Check if this intent was yielded/spawned BY a finding:
-                # look for an edge where dst_id == intent_id and the src is a finding.
                 for edge2 in edges:
                     if (str(edge2.get("dst_id")) == src
                             and edge2.get("rel") in ("yields", "spawns")):
@@ -580,31 +562,97 @@ def compose_attack_chains(
         chain = trace_chain(finding)
         if len(chain) >= 2:
             chains.append(chain)
-        # Mark all chain members as seen so other chains don't re-claim them.
         for node in chain:
             seen_findings.add(str(node.get("id")))
 
-    if not chains:
-        return [strings["chain_none"]]
-
-    lines = [strings["chain_intro"], ""]
-    for i, chain in enumerate(chains[:5], start=1):  # cap at 5 chains
-        parts: list[str] = []
+    structured: list[dict[str, Any]] = []
+    for i, chain in enumerate(chains[:5], start=1):
+        steps: list[dict[str, Any]] = []
+        seen_asset_ids: set[str] = set()
         for finding in chain:
             fid = str(finding.get("id"))
-            # Assets anchored to this finding
-            asset_ids = anchors.get(fid, [])
-            for aid in asset_ids:
+            for aid in anchors.get(fid, []):
                 if aid in assets_by_id:
-                    parts.append(asset_label(aid))
-            parts.append(finding_label(finding))
-        # Add final impact asset if the last finding anchors to something new
+                    asset = assets_by_id[aid]
+                    kind = str(asset.get("kind") or "asset")
+                    value = str(asset.get("value") or "")
+                    seen_asset_ids.add(aid)
+                    steps.append({
+                        "step_type": "asset",
+                        "id": aid,
+                        "kind": kind,
+                        "severity": "",
+                        "label": f"{kind}: {_short_label(value, 60)}" if value else kind,
+                        "node_id": fid,
+                    })
+            sev = str((finding.get("meta") or {}).get("severity") or "info").lower()
+            steps.append({
+                "step_type": "finding",
+                "id": fid,
+                "kind": "finding",
+                "severity": sev,
+                "label": _plain(finding.get("title"), 100),
+                "node_id": fid,
+            })
         last_fid = str(chain[-1].get("id"))
         for aid in anchors.get(last_fid, []):
-            if aid in assets_by_id and asset_label(aid) not in parts:
-                parts.append(asset_label(aid))
+            if aid in assets_by_id and aid not in seen_asset_ids:
+                asset = assets_by_id[aid]
+                kind = str(asset.get("kind") or "asset")
+                value = str(asset.get("value") or "")
+                steps.append({
+                    "step_type": "asset",
+                    "id": aid,
+                    "kind": kind,
+                    "severity": "",
+                    "label": f"{kind}: {_short_label(value, 60)}" if value else kind,
+                    "node_id": last_fid,
+                })
+        structured.append({
+            "index": i,
+            "finding_count": len(chain),
+            "steps": steps,
+        })
+    return structured
+
+
+def compose_attack_chains(
+    export: Mapping[str, Any],
+    nodes_by_id: Mapping[str, dict[str, Any]],
+    strings: Mapping[str, str],
+) -> list[str]:
+    """Compose multi-hop attack chains from finding→asset anchors and intent lineage.
+
+    A "chain" is an ordered sequence of findings that share a lineage path:
+    finding_1 was proven by intent_1, which yielded fact_1, which spawned
+    intent_2, which proved finding_2, etc. The chain is rendered as a
+    narrative: ``asset_1 → finding_1 → asset_2 → finding_2 → …``
+    (v0.6.0).
+    """
+    structured = extract_attack_chains(export, nodes_by_id=nodes_by_id)
+    if not structured:
+        return [strings["chain_none"]]
+
+    assets = [a for a in _as_list(export.get("assets")) if isinstance(a, dict)]
+    assets_by_id = {str(a.get("id")): a for a in assets}
+
+    def asset_label(asset_id: str) -> str:
+        asset = assets_by_id.get(asset_id, {})
+        kind = str(asset.get("kind") or "asset")
+        value = str(asset.get("value") or "")
+        return f"`{kind}: {_short_label(value, 40)}`" if value else f"`{kind}`"
+
+    lines = [strings["chain_intro"], ""]
+    for chain in structured:
+        parts: list[str] = []
+        for step in chain["steps"]:
+            if step["step_type"] == "asset":
+                parts.append(asset_label(step["id"]))
+            else:
+                sev = str(step.get("severity") or "info").upper()
+                parts.append(f"**[{sev}]** {step['label']}")
         hop = f" {strings['chain_hop']} "
-        lines.append(f"**Chain {i}** ({len(chain)} findings):")
+        lines.append(f"**Chain {chain['index']}** ({chain['finding_count']} findings):")
         lines.append(f"  {hop.join(parts)}")
         lines.append("")
     return lines

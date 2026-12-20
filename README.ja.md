@@ -22,8 +22,20 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.6.0-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
 </p>
+
+---
+
+## 最新アップデート（v0.7.0）
+
+**v0.7.0** ではローカル Web コンソールと制御 API を全面刷新しました（全履歴は [CHANGELOG.md](CHANGELOG.md) を参照）：
+
+- **ライト／ダーク両対応の 3 カラム・オフライン Web コンソール**：折りたたみ左サイドバー、Container-Query 対応の中央ワークスペース、右側のリアルタイム指揮ドロワーを採用。ブラウザ言語の自動判定（`zh-CN` / `ja` / `en`）と左下の言語／テーマ切替に対応し、外部 CDN ゼロ・純粋 DOM で動作します。
+- **左サイドバー「Import AI」ランタイム設定**：DeepSeek・GLM・MiniMax・Kimi・Qwen・OpenAI・Anthropic・Ollama・Mock の公式プリセットとモデルチップを内蔵し、役割別モデルや TOML/JSON/`.env` 貼り付けに対応。API キーはサーバーメモリ内のみに保持され永続化されません（`POST /api/config/llm`）。
+- **カバレッジ＆攻撃チェーン画面（`Coverage & Chains`）**：新設の `GET /api/projects/{id}/coverage` により、資産探索カバレッジ率リング、未探索資産優先フィルタ、グラフノードへ直接移動できる多段攻撃チェーンを表示します。
+- **大文字サイズ直ズーム探索グラフ＆SSE リアルタイムドロワー**：ホイール拡大縮小・ドラッグ移動・ちらつきなしの系統ハイライトに対応。承認キュー、アニメーション付き SSE ストリーム、Human Hint 入力ドック、Web 再開 API（`POST /api/projects|runs/{id}/resume`）を統合しました。
+- **v0.6.0 の調査機能を継承**：`ad_scan` の LDAP/Kerberos、`import_impacket`、三重ゲート `credential_test`、多段攻撃チェーン合成、階層型ブラックボード圧縮、Prompt Injection マーカー検出（`safety.injection_markers`）を搭載しています。
 
 ---
 
@@ -69,17 +81,18 @@ flowchart LR
     EX --> OUT
 ```
 
-## 主な機能（v0.6.0）
+## 主な機能（v0.7.0）
 
 - **デュアルグラフによる状態管理**：探索ノード・エッジと資産・アンカーを SQLite に保存し、事実・仮説・発見事項を追跡します。
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
 - **役割別マルチエージェント構成**：Planner、Bootstrap、Worker、Reporter と、`researcher` / `coder` / `adviser` / `memorist` の専門エージェントを分離します。
 - **31 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
+- **AD 探索・Loot パイプライン・多段攻撃チェーン（v0.5.0–v0.6.0）**：`ad_scan`（SMB/LDAP/Kerberos）による CIDR 単位の fail-closed 認可、`import_impacket` のオフライン取り込み、三重ゲート付き `credential_test`、高精度資格情報パターンの自動 Loot 通知（値は永続化しない）、多段攻撃チェーン合成、および Prompt Injection マーカー検出（`safety.injection_markers`）を備えます。
 - **スキャン取り込み（v0.4.0）**：`import_scan` は nmap / nuclei / ffuf の構造化出力を資産・低信頼度の発見・要約ファクトとして取り込みます。スキャン自体はサンドボックス内の成熟ツールが担い、このツール自体はネットワーク通信を行いません。
-- **ステートフル HTTP セッション（v0.4.0）**：`http_request` は名前付き Cookie セッション（値は終始マスク、二アカウントの権限差分テスト）、`follow_redirects` の初ホップ制御、スコープ外リダイレクトの証拠保全に対応します。
+- **ステートフル HTTP セッション（v0.4.0–v0.4.1）**：`http_request` と `web_probe` は名前付き Cookie セッション（値は終始マスク、二アカウントの権限差分テスト）、ソフト 404 正規化、`follow_redirects` の初ホップ制御、スコープ外リダイレクトの証拠保全に対応します。
 - **対話型 PTY セッション（v0.1.1 で追加）**：`session_open`、`session_send`、`session_read`、`session_close`、`session_list` により、対話が必要なターミナルプログラムを隔離されたローカル実験環境で扱えます。セッションの開始と入力送信は高リスク操作であり、Scope・コマンドポリシー・承認ゲートの対象です。同時セッション数は実行ごとに最大 4 件で、アイドル時の清掃処理も備えます。
-- **統合された実行制御**：対象 Scope のホワイトリスト（HTTP リダイレクトの各ホップ再検証に加え、`safety.allow_public_targets = false` の場合は名前解決できないホストも拒否）、作業ディレクトリの制限、`local` / `docker` / `mock` サンドボックス、および `auto` / `ask` / `deny` の承認ポリシーを備えます。
-- **ローカル Web コンソール**：標準では `127.0.0.1:8787` にバインドし、外部 CDN に依存せず、SSE による更新、グラフ、検出結果、実行履歴、承認待ち項目を表示します。設定画面で `English` / `简体中文` / `日本語` を切り替え可能（既定は英語、ブラウザの `localStorage` に保存され、レポート本文は書き換えません）。
+- **統合された実行制御**：対象 Scope のホワイトリスト（HTTP リダイレクトの各ホップ再検証、ターミナル CIDR／範囲チェックに加え、`safety.allow_public_targets = false` の場合は名前解決できないホストも拒否）、作業ディレクトリの制限、`local` / `docker` / `mock` サンドボックス、および `auto` / `ask` / `deny` の承認ポリシーを備えます。
+- **ローカル Web コンソール（v0.7.0 全面刷新）**：標準では `127.0.0.1:8787` にバインドし、外部 CDN ゼロでライト／ダーク両テーマの 3 カラム UI、SSE ライブ指揮ドロワー、カバレッジ＆攻撃チェーン画面、直ズーム探索グラフ、左サイドバーの「Import AI」モデル設定を提供します。ブラウザ言語から `English` / `简体中文` / `日本語` を自動判定し、左下コントロールで切替可能です（表示ラベルのみ切替、レポート本文は維持）。
 - **複数 LLM Provider**：OpenAI 互換 API、Anthropic、Ollama、Mock、Scenario に対応します。
 - **証拠に基づく成果物**：SQLite、JSONL イベント・監査記録に加えて、`report.md`、`report.html`、`findings.json` を出力します。`aria_x.report.render` は明示的な `en` / `zh-CN` / `ja` テンプレートに対応しつつ、既存の CLI / Demo 入口では既定で英語の固定見出しを使用します。
 
@@ -175,16 +188,36 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 
 ## コンソールの画面
 
-<p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X のコンソール概要" width="100%">
-</p>
+v0.7.0 で全面刷新されたローカル Web コンソールは、ライト／ダーク両テーマと 3 言語自動判定（`en` / `zh-CN` / `ja`）を備えています。以下の画面は隔離されたローカル実験環境の合成データ（`10.10.0.0/28`、`*.lab.test`）から取得しています。
+
+**1. 概要ワークスペース（ライトテーマ）** — 3 カラム固定レイアウト、左サイドバーの Import AI、実行制御・再開、予算バー、右側のリアルタイム SSE 指揮ドロワー：
 
 <p align="center">
-  <img src="assets/console-findings.png" alt="ARIA-X の検出結果" width="100%">
+  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 コンソール概要（ライトテーマ）" width="100%">
 </p>
 
+**2. 探索グラフ（ダークテーマ）** — 拡大フォントの階層カード、ホイール直ズーム＆ドラッグ移動、クリック時の系統ハイライトとノード詳細インスペクタ：
+
 <p align="center">
-  <img src="assets/console-graph.png" alt="ARIA-X の探索グラフ" width="100%">
+  <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 探索グラフ（ダークテーマ）" width="100%">
+</p>
+
+**3. カバレッジ＆攻撃チェーン画面** — 資産探索カバレッジ率リング、未探索資産優先リスト、グラフへ移動できる多段攻撃チェーン：
+
+<p align="center">
+  <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 カバレッジ＆攻撃チェーン画面" width="100%">
+</p>
+
+**4. 検出結果と証拠アンカー** — 深刻度別の検出一覧、CVSS／信頼度、グラフ上の位置確認リンク：
+
+<p align="center">
+  <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 検出結果画面" width="100%">
+</p>
+
+**5. Import AI モデル設定モーダル** — DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock プリセットとメモリ保持 API キー管理：
+
+<p align="center">
+  <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI モーダル" width="100%">
 </p>
 
 ## 実行制御と適用範囲
@@ -194,7 +227,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 **現行バージョンの設計範囲**：
 - **証拠を伴う推論**：モデルによる探索と、ツール出力に基づく検証を組み合わせます。複雑な結論は研究者による確認を前提とします。
 - **段階的な実行制御**：`CommandPolicy` はヒューリスティックなフィルタリングを担当します。プロセス隔離には Docker バックエンドを利用でき、サンプル設定および `aria-x init` が生成するテンプレートでは `sandbox.network = "none"` を既定とします（コード内蔵の `SandboxConfig` の既定値は `"bridge"`）。また、`docker/docker-compose.yml` を使用する場合は空でない `ARIA_X_AUTH_TOKEN` の明示的な設定が必須です（詳細は [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) を参照）。
-- **ローカル研究への最適化**：SQLite WAL による状態管理を採用しています。分散クラスタ実行と専用の Prompt Injection 分類器は今後の開発課題です。中断・予算超過した実行は `aria-x run --resume` で再開できます。
+- **ローカル研究への最適化**：SQLite WAL による状態管理を採用しています。第 1 段階の Prompt Injection マーカー検出は `safety.injection_markers` で提供済みで、分散クラスタ実行と専用分類器は今後の開発課題です。中断・予算超過した実行は `aria-x run --resume` または Web コンソールから再開できます。
 
 **利用範囲**：本プロジェクトは完全に隔離されたローカル実験環境での学習、研究、原理検証を対象とします。オンラインサービスやネットワークシステムに対するスキャン・侵入テストには、所有権や許可の有無にかかわらず使用しないでください。詳細は [利用条件](README.en.md#license--usage-boundaries) と [セキュリティモデル](docs/SECURITY.md) を参照してください。
 
@@ -208,7 +241,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
-| [CHANGELOG.md](CHANGELOG.md) | v0.5.x の変更履歴（Loot パイプライン・AD スキャン・カバレッジ表示・セキュリティ強化など） |
+| [CHANGELOG.md](CHANGELOG.md) | v0.7.0 までの変更履歴（Web コンソール刷新・AD 連携・多段攻撃チェーン・セキュリティ強化など） |
 
 ## ライセンスと謝辞
 
@@ -217,5 +250,5 @@ ARIA-X は **AGPL-3.0-or-later** で公開されています。詳細は [LICENS
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.6.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
+  <sub>ARIA-X v0.7.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
 </p>

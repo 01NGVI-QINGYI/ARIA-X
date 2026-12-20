@@ -30,7 +30,7 @@
 
   <!-- title -->
   <text x="44" y="56" class="t" font-size="26">ARIA-X — Autonomous Reasoning &amp; Investigation Agent, eXtended</text>
-  <text x="44" y="84" class="s">state-space security research engine · CPython 3.11+ · standard library only · v0.3.0</text>
+  <text x="44" y="84" class="s">state-space security research engine · CPython 3.11+ · standard library only · v0.7.0</text>
 
   <!-- lineage column -->
   <text x="44" y="130" class="lbl">CONCEPT LINEAGE</text>

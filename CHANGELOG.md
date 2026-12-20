@@ -3,6 +3,27 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.7.0] — 2026-12-20
+
+### Added
+
+- **Control-plane API extensions (Scheme A + runtime AI model import)**:
+  - `GET /api/projects/{project_id}/coverage` — exposes per-asset probe coverage (`summarize_coverage()`, matching the planner's exact granularity) alongside structured multi-hop attack chains (`extract_attack_chains()`).
+  - `POST /api/runs/{run_id}/resume` & `POST /api/projects/{project_id}/resume` — background checkpoint resume via `Engagement.resume_background()`.
+  - `POST /api/config/llm` — authenticated runtime LLM provider/model/base_url/role_models update; API keys are held only in server runtime memory, never echoed back or logged, and non-`http`/`https` `base_url` schemes are rejected.
+- **Redesigned offline Web Console (Light & Dark themes, zero CDN, DOM-safe)**:
+  - Fixed 3-column desktop shell (`246px ↔ 72px` pixel-centered collapsible left sidebar, CSS Container-Query center workspace, `320px ↔ 0px` collapsible right Live Command drawer) with browser language auto-detection (`zh* → zh-CN`, `ja* → ja`, default `en`) and persisted Light/Dark theme switching.
+  - **Left-sidebar Import AI entry & modal**: compact 2-line active-model card (`导入 AI` / active model) opening a clean modal with provider presets (`DeepSeek`, `GLM`, `MiniMax`, `Kimi`, `Qwen`, `OpenAI`, `Anthropic`, `Ollama`, `Mock`), clickable model chips, show/hide API key toggle, collapsible per-role models & TOML/JSON/`.env` quick-paste parser, and one-click TOML copy.
+  - **Coverage & Attack Chains view (`#panel-coverage`)**: live coverage progress ring, probed/unprobed asset filter list, and clickable multi-hop Attack Chain steps jumping directly to Graph nodes.
+  - **Enlarged-font Direct-Zoom Exploration Graph**: larger card typography (`15.5px` headers, `17.5px` wrapped titles) and inspector readout, cursor-anchored wheel zoom (`0.45×–2.4×`), drag-to-pan, double-click zoom, and in-place lineage highlighting without bounce or DOM flicker.
+  - **Live Tactical Drawer**: pinned approval queue, filterable SSE live stream with entrance animation for newly arriving events, and bottom-right orbiting-border Human Hint command dock with Send confirmation pulse.
+
+### Changed
+
+- Updated `configs/aria-x.example.toml` provider comments to current flagship models (`deepseek-flash`, `deepseek-v4-pro`, `glm-5.4`, `MiniMax-M4`, `claude-sonnet-5-5`, `gpt-6.3-astra`, `qwen4`).
+- Refreshed all console screenshots in `assets/` from the redesigned v0.7.0 Web Console (Light & Dark themes, Overview, Exploration Graph, Coverage & Attack Chains, Findings, and Import AI modal) and added opening v0.7.0 release highlights to `README.md`, `README.en.md`, and `README.ja.md`.
+- Test count: 480 (was 472).
+
 ## [0.6.0] — 2026-12-19
 
 ### Added

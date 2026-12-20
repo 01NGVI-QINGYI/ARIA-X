@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" role="img" aria-labelledby="title desc">
-  <title id="title">ARIA-X console shield logo</title>
-  <desc id="desc">Green-to-cyan shield with a central node, crosshair, and dotted orbit, matching the ARIA-X web console.</desc>
-  <rect width="44" height="44" rx="9" fill="#0b1220"/>
-        <defs>
-          <linearGradient id="aria-x-mark" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#4ade80"/>
-            <stop offset="100%" stop-color="#22d3ee"/>
-          </linearGradient>
-        </defs>
-        <path d="M22 2 40 9v13c0 10-7.6 17.4-18 20C11.6 39.4 4 32 4 22V9Z"
-              fill="none" stroke="url(#aria-x-mark)" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M22 11v22M13 22h18" stroke="url(#aria-x-mark)" stroke-width="1.4" opacity=".55"/>
-        <circle cx="22" cy="22" r="4.2" fill="url(#aria-x-mark)"/>
-        <path d="M22.000 10.800 L22.000 10.000 M27.600 12.301 L28.000 11.608 M31.699 16.400 L32.392 16.000 M33.200 22.000 L34.000 22.000 M31.699 27.600 L32.392 28.000 M27.600 31.699 L28.000 32.392 M22.000 33.200 L22.000 34.000 M16.400 31.699 L16.000 32.392 M12.301 27.600 L11.608 28.000 M10.800 22.000 L10.000 22.000 M12.301 16.400 L11.608 16.000 M16.400 12.301 L16.000 11.608" fill="none" stroke="url(#aria-x-mark)" stroke-width=".8" stroke-linecap="butt" opacity=".6"/>
-      </svg>
+  <title id="title">ARIA-X shield logo</title>
+  <desc id="desc">Blue-to-cyan shield with central node, crosshair, and compass ticks matching the ARIA-X v0.7.0 web console.</desc>
+  <defs>
+    <linearGradient id="aria-x-mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#205cc4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 2 40 9v13c0 10-7.6 17.4-18 20C11.6 39.4 4 32 4 22V9Z"
+        fill="none" stroke="url(#aria-x-mark)" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M22 11v22M13 22h18" stroke="url(#aria-x-mark)" stroke-width="1.6" opacity=".6"/>
+  <circle cx="22" cy="22" r="4.5" fill="url(#aria-x-mark)"/>
+  <path d="M22 10.6v-1M27.6 12.3l.5-.8M31.7 16.4l.8-.5M33.2 22h1M31.7 27.6l.8.5M27.6 31.7l.5.8M22 33.4v1M16.4 31.7l-.5.8M12.3 27.6l-.8.5M10.8 22h-1M12.3 16.4l-.8-.5M16.4 12.3l-.5-.8"
+        fill="none" stroke="url(#aria-x-mark)" stroke-width="1" opacity=".65"/>
+</svg>

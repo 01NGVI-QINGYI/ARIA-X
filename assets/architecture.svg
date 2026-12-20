@@ -1,120 +1,208 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img"
-     aria-labelledby="atitle adesc" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
-  <title id="atitle">ARIA-X architecture</title>
-  <desc id="adesc">Web console and HTTP API above the engagement engine, which connects the 15-table SQLite dual-graph store, planner and worker agents, model router, 31-tool layer, sandbox, and reports. Left side shows concept lineage from Cairn, ARTEX, and PentAGI.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img"
+     aria-labelledby="atitle adesc"
+     font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', sans-serif">
+  <title id="atitle">ARIA-X v0.7.0 Architecture &amp; Main Loop</title>
+  <desc id="adesc">Web console and HTTP control plane above the engagement engine and 6-stage main loop, connecting agents, multi-vendor LLM router, 31 guarded tools, sandbox, and the 15-table SQLite dual-graph store. Left side shows upstream concept lineage from Cairn, ARTEX, and PentAGI.</desc>
   <defs>
-    <linearGradient id="heen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0b1220"/>
-      <stop offset="1" stop-color="#0f172a"/>
+    <radialGradient id="bgGlow" cx="52%" cy="8%" r="72%">
+      <stop offset="0%" stop-color="#e3ecf8"/>
+      <stop offset="100%" stop-color="#f0f4f9"/>
+    </radialGradient>
+    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#205cc4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
-    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#64748b"/>
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#182f55" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1,1.6 L8.8,5 L1,8.4 z" fill="#205cc4"/>
+    </marker>
+    <marker id="arrEdge" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1,1.6 L8.8,5 L1,8.4 z" fill="#6f90c2"/>
     </marker>
     <style>
-      .bg { fill: url(#heen); stroke: #334155; stroke-width: 2; }
-      .box { fill: #131e33; stroke: #2b3b55; stroke-width: 1.5; }
-      .accent { fill: #10233b; stroke: #38bdf8; stroke-width: 2; }
-      .engine { fill: #161f38; stroke: #818cf8; stroke-width: 2; }
-      .store { fill: #10241f; stroke: #34d399; stroke-width: 2; }
-      .tool { fill: #251b2e; stroke: #c084fc; stroke-width: 1.5; }
-      .t { fill: #e2e8f0; font-size: 18px; font-weight: 600; }
-      .s { fill: #94a3b8; font-size: 14px; }
-      .lbl { fill: #38bdf8; font-size: 13px; letter-spacing: 2px; font-weight: 700; }
-      .line { stroke: #64748b; stroke-width: 1.6; fill: none; }
-      .hline { stroke: #475569; stroke-width: 1.4; fill: none; }
+      .frame { fill: url(#bgGlow); stroke: #d5dfed; stroke-width: 1.5; }
+      .card { fill: #ffffff; stroke: #d5dfed; stroke-width: 1.3; filter: url(#cardShadow); }
+      .web { fill: #eaf2ff; stroke: #205cc4; stroke-width: 1.6; filter: url(#cardShadow); }
+      .api { fill: #ffffff; stroke: #bacae2; stroke-width: 1.5; filter: url(#cardShadow); }
+      .eng { fill: #ffffff; stroke: #205cc4; stroke-width: 1.6; filter: url(#cardShadow); }
+      .llm { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.5; filter: url(#cardShadow); }
+      .tool { fill: #fff8e6; stroke: #d97706; stroke-width: 1.5; filter: url(#cardShadow); }
+      .store { fill: #ecfdf5; stroke: #059669; stroke-width: 1.5; filter: url(#cardShadow); }
+      .lbl { fill: #205cc4; font-size: 12px; letter-spacing: 1.6px; font-weight: 700; }
+      .h1 { fill: #17263e; font-size: 24px; font-weight: 700; }
+      .h2 { fill: #17263e; font-size: 17px; font-weight: 700; }
+      .h2-blue { fill: #1e40af; font-size: 17px; font-weight: 700; }
+      .h2-purp { fill: #5b21b6; font-size: 17px; font-weight: 700; }
+      .h2-amb { fill: #92400e; font-size: 17px; font-weight: 700; }
+      .h2-grn { fill: #065f46; font-size: 17px; font-weight: 700; }
+      .sub { fill: #526278; font-size: 13.5px; }
+      .body { fill: #304665; font-size: 13.5px; }
+      .pill { fill: #ffffff; stroke: #c1cddd; stroke-width: 1.2; }
+      .pill-t { fill: #1e40af; font-size: 12.5px; font-weight: 600; }
+      .stage { fill: #eaf2ff; stroke: #9cb6de; stroke-width: 1.2; }
+      .stage-end { fill: #ecfdf5; stroke: #059669; stroke-width: 1.2; }
+      .stage-t { fill: #17263e; font-size: 12.5px; font-weight: 700; }
+      .stage-s { fill: #526278; font-size: 11px; }
+      .tag-amb { fill: #fff8e6; stroke: #f59e0b; stroke-width: 1; }
+      .tag-blu { fill: #eaf2ff; stroke: #60a5fa; stroke-width: 1; }
+      .tag-prp { fill: #f5f3ff; stroke: #a78bfa; stroke-width: 1; }
+      .tag-txt-amb { fill: #92400e; font-size: 11px; font-weight: 700; }
+      .tag-txt-blu { fill: #1e40af; font-size: 11px; font-weight: 700; }
+      .tag-txt-prp { fill: #5b21b6; font-size: 11px; font-weight: 700; }
+      .line { stroke: #6f90c2; stroke-width: 1.7; fill: none; }
+      .loop { stroke: #205cc4; stroke-width: 1.5; fill: none; }
+      .foot { fill: #526278; font-size: 12.5px; }
     </style>
   </defs>
 
-  <rect class="bg" x="1" y="1" width="1198" height="818" rx="22"/>
+  <rect class="frame" x="1" y="1" width="1198" height="858" rx="22"/>
 
-  <!-- title -->
-  <text x="44" y="56" class="t" font-size="26">ARIA-X — Autonomous Reasoning &amp; Investigation Agent, eXtended</text>
-  <text x="44" y="84" class="s">state-space security research engine · CPython 3.11+ · standard library only · v0.7.0</text>
+  <!-- Header -->
+  <g transform="translate(38, 30) scale(0.95)">
+    <path d="M22 2 40 9v13c0 10-7.6 17.4-18 20C11.6 39.4 4 32 4 22V9Z"
+          fill="none" stroke="url(#brandGrad)" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M22 11v22M13 22h18" stroke="url(#brandGrad)" stroke-width="1.6" opacity=".6"/>
+    <circle cx="22" cy="22" r="4.5" fill="url(#brandGrad)"/>
+    <path d="M22 10.6v-1M27.6 12.3l.5-.8M31.7 16.4l.8-.5M33.2 22h1M31.7 27.6l.8.5M27.6 31.7l.5.8M22 33.4v1M16.4 31.7l-.5.8M12.3 27.6l-.8.5M10.8 22h-1M12.3 16.4l-.8-.5M16.4 12.3l-.5-.8"
+          fill="none" stroke="url(#brandGrad)" stroke-width="1" opacity=".65"/>
+  </g>
+  <text x="92" y="53" class="h1">ARIA-X</text>
+  <text x="190" y="53" class="sub" font-size="16" font-weight="600">— Autonomous Reasoning &amp; Investigation Agent, eXtended</text>
+  <text x="92" y="77" class="sub">State-space security research engine · CPython 3.11+ · Standard library only · v0.7.0</text>
 
-  <!-- lineage column -->
-  <text x="44" y="130" class="lbl">CONCEPT LINEAGE</text>
-  <g>
-    <rect class="box" x="44" y="182" width="256" height="124" rx="14"/>
-    <text x="64" y="212" class="t">Cairn</text>
-    <text x="64" y="238" class="s">AGPL-3.0 · blackboard</text>
-    <text x="64" y="262" class="s">Fact / Intent / Hint</text>
-    <text x="64" y="286" class="s">reason → explore OODA</text>
+  <rect class="pill" x="854" y="36" width="306" height="34" rx="17"/>
+  <text x="1007" y="57.5" text-anchor="middle" class="pill-t">31 Tools · Zero CDN · 15-Table SQLite WAL</text>
 
-    <rect class="box" x="44" y="330" width="256" height="124" rx="14"/>
-    <text x="64" y="360" class="t">ARTEX</text>
-    <text x="64" y="386" class="s">AGPL-3.0 · dual graph</text>
-    <text x="64" y="410" class="s">planner owns intents</text>
-    <text x="64" y="434" class="s">todo chain + traces</text>
+  <!-- Subtle divider -->
+  <line x1="38" y1="102" x2="1162" y2="102" stroke="#d5dfed" stroke-width="1"/>
 
-    <rect class="box" x="44" y="478" width="256" height="124" rx="14"/>
-    <text x="64" y="508" class="t">PentAGI</text>
-    <text x="64" y="534" class="s">MIT · specialist team</text>
-    <text x="64" y="558" class="s">LLM router · sandbox</text>
-    <text x="64" y="582" class="s">layered TF-IDF memory</text>
+  <!-- Left column: Concept Lineage -->
+  <text x="40" y="134" class="lbl">CONCEPT LINEAGE</text>
+
+  <rect class="card" x="40" y="152" width="256" height="140" rx="14"/>
+  <text x="60" y="182" class="h2">Cairn</text>
+  <rect class="tag-amb" x="210" y="165" width="70" height="22" rx="11"/>
+  <text x="245" y="180" text-anchor="middle" class="tag-txt-amb">AGPL-3.0</text>
+  <text x="60" y="210" class="body">Fact / Intent / Hint blackboard</text>
+  <text x="60" y="234" class="body">reason → explore OODA loop</text>
+  <text x="60" y="258" class="body">State-space search model</text>
+
+  <rect class="card" x="40" y="314" width="256" height="140" rx="14"/>
+  <text x="60" y="344" class="h2">ARTEX</text>
+  <rect class="tag-blu" x="210" y="327" width="70" height="22" rx="11"/>
+  <text x="245" y="342" text-anchor="middle" class="tag-txt-blu">AGPL-3.0</text>
+  <text x="60" y="372" class="body">Exploration + Asset dual graph</text>
+  <text x="60" y="396" class="body">Planner as sole intent source</text>
+  <text x="60" y="420" class="body">Cross-wakeup todos &amp; approvals</text>
+
+  <rect class="card" x="40" y="476" width="256" height="140" rx="14"/>
+  <text x="60" y="506" class="h2">PentAGI</text>
+  <rect class="tag-prp" x="226" y="489" width="54" height="22" rx="11"/>
+  <text x="253" y="504" text-anchor="middle" class="tag-txt-prp">MIT</text>
+  <text x="60" y="534" class="body">Specialist delegation (4 roles)</text>
+  <text x="60" y="558" class="body">Multi-provider LLM router</text>
+  <text x="60" y="582" class="body">Sandbox &amp; TF-IDF memory</text>
+
+  <path class="line" d="M296 222 H324 M296 384 H324 M296 546 H324 M324 222 V546"/>
+  <path class="loop" d="M324 432 H352" marker-end="url(#arrBlue)"/>
+
+  <!-- Right column: Runtime & Control Plane -->
+  <text x="358" y="134" class="lbl">RUNTIME &amp; CONTROL PLANE</text>
+
+  <!-- 1. Web Console -->
+  <rect class="web" x="358" y="152" width="802" height="76" rx="14"/>
+  <text x="380" y="182" class="h2-blue">Web Console — web/ (Light &amp; Dark · Zero CDN · en / zh-CN / ja)</text>
+  <text x="380" y="207" class="body">Three-column SPA · Import AI modal · Coverage &amp; Attack Chains · direct-zoom Graph · live SSE drawer</text>
+
+  <!-- 2. HTTP API -->
+  <rect class="api" x="358" y="246" width="802" height="74" rx="14"/>
+  <text x="380" y="275" class="h2">HTTP Control Plane — server/ (ThreadingHTTPServer)</text>
+  <text x="380" y="300" class="body">127.0.0.1:8787 · Bearer auth · lock-free SSE replay · /coverage · /resume · /config/llm (memory-only keys)</text>
+
+  <!-- 3. Engagement Engine & Main Loop -->
+  <rect class="eng" x="358" y="338" width="802" height="196" rx="14"/>
+  <rect x="358" y="338" width="6" height="196" rx="3" fill="#205cc4"/>
+  <text x="382" y="368" class="h2-blue">Engagement Engine &amp; Main Loop — engine/ &amp; report/</text>
+
+  <!-- Integrated 6-stage Main Loop strip -->
+  <g transform="translate(382, 384)">
+    <rect class="stage" x="0" y="0" width="110" height="44" rx="10"/>
+    <text x="55" y="19" text-anchor="middle" class="stage-t">bootstrap</text>
+    <text x="55" y="35" text-anchor="middle" class="stage-s">Baseline probe</text>
+
+    <path class="loop" d="M110 22 H127" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="130" y="0" width="110" height="44" rx="10"/>
+    <text x="185" y="19" text-anchor="middle" class="stage-t">reason</text>
+    <text x="185" y="35" text-anchor="middle" class="stage-s">Emit intents</text>
+
+    <path class="loop" d="M240 22 H257" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="260" y="0" width="110" height="44" rx="10"/>
+    <text x="315" y="19" text-anchor="middle" class="stage-t">dispatch</text>
+    <text x="315" y="35" text-anchor="middle" class="stage-s">Parallel tasks</text>
+
+    <path class="loop" d="M370 22 H387" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="390" y="0" width="110" height="44" rx="10"/>
+    <text x="445" y="19" text-anchor="middle" class="stage-t">worker</text>
+    <text x="445" y="35" text-anchor="middle" class="stage-s">Guarded tools</text>
+
+    <path class="loop" d="M500 22 H517" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage" x="520" y="0" width="110" height="44" rx="10"/>
+    <text x="575" y="19" text-anchor="middle" class="stage-t">persist</text>
+    <text x="575" y="35" text-anchor="middle" class="stage-s">SQLite + audit</text>
+
+    <path class="loop" d="M630 22 H647" marker-end="url(#arrBlue)"/>
+
+    <rect class="stage-end" x="650" y="0" width="108" height="44" rx="10"/>
+    <text x="704" y="19" text-anchor="middle" class="stage-t" fill="#065f46">report</text>
+    <text x="704" y="35" text-anchor="middle" class="stage-s">MD / HTML / JSON</text>
+
+    <!-- Next-round loop-back arrow from persist -> reason -->
+    <path class="loop" stroke-dasharray="5 3" d="M575 44 V60 H185 V47" marker-end="url(#arrBlue)"/>
+    <rect x="336" y="51" width="88" height="17" rx="8" fill="#ffffff"/>
+    <text x="380" y="63" text-anchor="middle" fill="#205cc4" font-size="11" font-weight="600">next round</text>
   </g>
 
-  <path class="hline" d="M300 244 H328 M300 392 H328 M300 540 H328"/>
-  <path class="line" d="M328 244 V540"/>
-  <path class="line" d="M328 412 H354" marker-end="url(#arr)"/>
+  <text x="382" y="472" class="body">• Four-dimensional budgets (time · LLM calls · tokens · tools), project flock, and checkpoint resume</text>
+  <text x="382" y="495" class="body">• Tiered blackboard compaction, coverage-aware planning, human hints, and multi-hop attack-chain composer</text>
+  <text x="382" y="518" class="body">• Trilingual evidence reports (report.md · standalone report.html with inline SVG · findings.json) + JSONL archive</text>
 
-  <!-- main stack -->
-  <text x="356" y="130" class="lbl">RUNTIME (7 CORE PACKAGES + REPORT)</text>
+  <!-- 4a. Agents & LLM -->
+  <rect class="llm" x="358" y="556" width="390" height="130" rx="14"/>
+  <text x="380" y="586" class="h2-purp">Agents &amp; LLM Router (agents/, llm/)</text>
+  <text x="380" y="613" class="body">Planner · Bootstrap · OODA Workers · Reporter</text>
+  <text x="380" y="637" class="body">Specialists: researcher, coder, adviser, memorist</text>
+  <text x="380" y="661" class="body">DeepSeek · GLM · MiniMax · OpenAI · Anthropic · Ollama</text>
 
-  <rect class="accent" x="356" y="146" width="800" height="72" rx="14"/>
-  <text x="376" y="176" class="t">Web console — web/ (vanilla JS, zero CDN)</text>
-  <text x="376" y="200" class="s">GET / · live SSE · graph / findings / traces / approvals / report</text>
+  <!-- 4b. Tools -->
+  <rect class="tool" x="770" y="556" width="390" height="130" rx="14"/>
+  <text x="792" y="586" class="h2-amb">Guarded Tools — tools/ (31 built-in)</text>
+  <text x="792" y="613" class="body">Scope allowlist + CIDR checks + per-request DNS pin</text>
+  <text x="792" y="637" class="body">Sandbox (local / docker / mock) + PTY + Approval Gate</text>
+  <text x="792" y="661" class="body">ad_scan · import_scan/impacket · Loot &amp; injection guard</text>
 
-  <rect class="accent" x="356" y="236" width="800" height="72" rx="14"/>
-  <text x="376" y="266" class="t">HTTP API — server/ (ThreadingHTTPServer)</text>
-  <text x="376" y="290" class="s">127.0.0.1:8787 · Bearer auth · lock-free SSE event replay</text>
+  <!-- 5. SQLite Store -->
+  <rect class="store" x="358" y="708" width="802" height="96" rx="14"/>
+  <text x="380" y="738" class="h2-grn">SQLite Dual-Graph Store — store/ (15 tables · WAL · zero external DB)</text>
+  <text x="380" y="764" class="body">Exploration graph (nodes, edges) · Shared asset graph (assets, anchors) · Cross-wakeup todos &amp; tasks</text>
+  <text x="380" y="787" class="body">projects · runs · traces · evidence (SHA-256) · approvals · audit · messages · meta · kv</text>
 
-  <rect class="engine" x="356" y="326" width="800" height="172" rx="14"/>
-  <text x="376" y="358" class="t" font-size="19">Engagement engine — engine/ &amp; report/</text>
-  <g class="s">
-    <text x="376" y="386">bootstrap → reason (planner) → dispatch ×N → persist → resume / report</text>
-    <text x="376" y="410">4D budgets (time · LLM · tokens · tools) · project flock · resume</text>
-    <text x="376" y="434">idle &amp; change guards · cross-wakeup todo chain · hints · cancel</text>
-    <text x="376" y="458">evidence reports (MD · HTML with inline attack-path SVG · JSON)</text>
-    <text x="376" y="482">JSONL event archive + transient LLM stream progress</text>
-  </g>
-
-  <!-- agents & llm -->
-  <rect class="engine" x="356" y="524" width="390" height="122" rx="14"/>
-  <text x="376" y="554" class="t">Agents + LLM (agents/, llm/)</text>
-  <g class="s">
-    <text x="376" y="580">planner, explore workers, reporter</text>
-    <text x="376" y="604">researcher, coder, adviser, memorist</text>
-    <text x="376" y="628">OpenAI, Anthropic, Ollama, mock, SSE</text>
-  </g>
-
-  <!-- tools -->
-  <rect class="tool" x="766" y="524" width="390" height="122" rx="14"/>
-  <text x="786" y="554" class="t">Tools — tools/ (31 built-in)</text>
-  <g class="s">
-    <text x="786" y="580">Scope allowlist + per-decision DNS pin</text>
-    <text x="786" y="604">sandbox (local / docker / mock) + PTY</text>
-    <text x="786" y="628">blackboard, TF-IDF memory, approvals</text>
-  </g>
-
-  <!-- store -->
-  <rect class="store" x="356" y="666" width="800" height="96" rx="14"/>
-  <text x="376" y="696" class="t">SQLite store — store/ (15 tables · WAL · dual graph)</text>
-  <g class="s">
-    <text x="376" y="722">nodes, edges (exploration) · assets, anchors (asset graph) · todos, tasks</text>
-    <text x="376" y="744">projects, runs, traces, evidence, approvals, audit, messages, meta, kv</text>
-  </g>
-
-  <!-- connections -->
+  <!-- Vertical connectors -->
   <g class="line">
-    <path d="M756 218 V234" marker-end="url(#arr)"/>
-    <path d="M756 308 V324" marker-end="url(#arr)"/>
-    <path d="M756 498 V510 H551 V522" marker-end="url(#arr)"/>
-    <path d="M756 510 H961 V522" marker-end="url(#arr)"/>
-    <path d="M551 646 V664" marker-end="url(#arr)"/>
-    <path d="M961 646 V664" marker-end="url(#arr)"/>
+    <path d="M759 228 V243" marker-end="url(#arrEdge)"/>
+    <path d="M759 320 V335" marker-end="url(#arrEdge)"/>
+    <path d="M759 534 V545 H553 V553" marker-end="url(#arrEdge)"/>
+    <path d="M759 545 H965 V553" marker-end="url(#arrEdge)"/>
+    <path d="M553 686 V705" marker-end="url(#arrEdge)"/>
+    <path d="M965 686 V705" marker-end="url(#arrEdge)"/>
   </g>
 
-  <!-- footer -->
-  <text x="44" y="794" class="s">Authorized local lab use only · scope.authorized must be true · target tools enforce Scope + DNS pin before I/O</text>
+  <!-- Footer -->
+  <text x="40" y="836" class="foot">Isolated local lab study &amp; research only · scope.authorized must be true · target tools enforce Scope + DNS pin before I/O</text>
 </svg>

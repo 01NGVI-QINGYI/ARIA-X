@@ -25,15 +25,23 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-480%20passing-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-481%20passing-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
 <p align="center">
-  <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 local Web Console overview (Light theme)" width="100%">
+  <strong>▶ Live Interactive Demo (GitHub Pages): <a href="https://01ngvi-qingyi.github.io/ARIA-X/">Launch ARIA-X v0.7.0 Web Console →</a></strong><br>
+  <sub>Browser-only sandbox · synthetic lab data · live simulated run, zoomable graph, approvals, Import AI, Light/Dark &amp; en/zh/ja</sub>
+</p>
+
+<p align="center">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
+    <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 local Web Console overview (Light theme) — click to launch live interactive demo" width="100%">
+  </a>
 </p>
 <p align="center">
-  <sub>ARIA-X v0.7.0 Light &amp; Dark three-column offline console · auto en / zh-CN / ja · zero CDN (see <a href="CHANGELOG.md">CHANGELOG.md</a> for full release notes)</sub>
+  <sub>Click screenshot to launch the live browser demo · zero-CDN three-column console · full release notes in <a href="CHANGELOG.md">CHANGELOG.md</a></sub>
 </p>
 
 ---
@@ -313,7 +321,7 @@ docker run --rm -p 127.0.0.1:8787:8787 --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
   -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.7.0
 
-bash scripts/verify.sh          # runs all 480 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 481 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # unit tests only · bash scripts/dev.sh doctor (environment diagnostics)
 ```
 
@@ -335,7 +343,7 @@ ARIA-X/
 ├── aria-x                     # no-install launcher (locates Python and sets PYTHONPATH)
 ├── pyproject.toml             # package metadata (zero runtime dependencies)
 ├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 built-in tools) / llm / memory / report / server / web
-├── tests/                     # 480 unit and integration tests
+├── tests/                     # 481 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap

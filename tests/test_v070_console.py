@@ -445,6 +445,54 @@ console.log("V070_CONSOLE_VM_OK");
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
         self.assertIn("V070_CONSOLE_VM_OK", proc.stdout)
 
+    def test_pages_demo_builder_produces_clean_offline_bundle(self) -> None:
+        import importlib.util
+
+        builder_path = ROOT / "scripts" / "build_pages_demo.py"
+        demo_api_path = ROOT / "demo" / "demo-api.js"
+        self.assertTrue(builder_path.is_file(), "scripts/build_pages_demo.py missing")
+        self.assertTrue(demo_api_path.is_file(), "demo/demo-api.js missing")
+
+        demo_api = demo_api_path.read_text(encoding="utf-8")
+        for forbidden in ("innerHTML", "eval(", "cdn.", "openai_compat", "studio"):
+            self.assertNotIn(forbidden, demo_api.lower(), f"demo-api.js must not contain {forbidden!r}")
+        self.assertIsNone(re.search(r"drug[-_ ]?x", demo_api, re.IGNORECASE))
+        if Path(NODE).exists():
+            chk = subprocess.run([NODE, "--check", str(demo_api_path)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(chk.returncode, 0, chk.stderr)
+
+        spec = importlib.util.spec_from_file_location("build_pages_demo", builder_path)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = mod.build_pages_demo(Path(tmp) / "_site")
+            expected = (
+                "index.html",
+                "favicon.svg",
+                ".nojekyll",
+                "static/style.css",
+                "static/i18n.js",
+                "static/app.js",
+                "static/demo-api.js",
+                "static/demo-seed.js",
+            )
+            for rel in expected:
+                self.assertTrue((out / rel).is_file(), f"missing built pages file: {rel}")
+
+            built_html = (out / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn('href="/static/', built_html, "Pages HTML must use relative asset paths for subpath hosting")
+            self.assertNotIn('src="/static/', built_html, "Pages HTML must use relative script paths for subpath hosting")
+            self.assertIn('src="static/demo-seed.js"', built_html)
+            self.assertIn('src="static/demo-api.js"', built_html)
+
+            seed_js = (out / "static" / "demo-seed.js").read_text(encoding="utf-8")
+            self.assertTrue(seed_js.startswith("window.__ARIA_X_DEMO_SEED__ = "))
+            for leak in ("/Users/", "/Volumes/", "sk-live", "ghp_", "AKIA"):
+                self.assertNotIn(leak, seed_js)
+            self.assertIsNone(re.search(r"drug[-_ ]?x", seed_js, re.IGNORECASE))
+
 
 if __name__ == "__main__":
     unittest.main()

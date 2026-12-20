@@ -23,13 +23,21 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
   <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
 <p align="center">
-  <img src="assets/console-overview.ja.png" alt="ARIA-X v0.7.0 ローカル Web コンソール概要（ライトテーマ）" width="100%">
+  <strong>▶ オンライン対話デモ（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">ARIA-X v0.7.0 Web コンソールを体験 →</a></strong><br>
+  <sub>ブラウザ完結の合成データ · リアルタイム実行デモ・探索グラフ操作・承認・Import AI・日英中＆ライト/ダーク切替対応</sub>
+</p>
+
+<p align="center">
+  <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
+    <img src="assets/console-overview.ja.png" alt="ARIA-X v0.7.0 ローカル Web コンソール概要（ライトテーマ）— クリックしてオンラインデモを起動" width="100%">
+  </a>
 </p>
 <p align="center">
-  <sub>ARIA-X v0.7.0 ライト／ダーク対応 3 カラム・オフラインコンソール · 日/英/中 自動判定 · CDN ゼロ（変更履歴は <a href="CHANGELOG.md">CHANGELOG.md</a>）</sub>
+  <sub>クリックしてブラウザデモを起動 · CDN ゼロ 3 カラム UI · 変更履歴は <a href="CHANGELOG.md">CHANGELOG.md</a></sub>
 </p>
 
 ---

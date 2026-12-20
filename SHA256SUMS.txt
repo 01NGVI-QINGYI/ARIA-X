@@ -129,8 +129,8 @@ ad7c9f6bc8c64520ccdacdee9983ef4eaf3ba37dee05796eac9ade06ece0236b  ./src/aria_x/t
 d9cd5aa3e627b50518ae24b0160b3ea96485bf765c7b7298854c74d56ecddacd  ./src/aria_x/util.py
 d4529d7fdb8b7a536880ae246c4745a3e271adddd43ec80456344f79f15d37f8  ./src/aria_x/web/app.js
 4f0fbdd9b75448d02de47dd67cb5ff5aa22dff90fc100592cd016bfa1ca56f64  ./src/aria_x/web/i18n.js
-90b036d41182577ef4a8209886117437014a572f1bafb223f54c9cc9b055613e  ./src/aria_x/web/index.html
-9fb2ddce7d807d2bf0417d8a08639487c08259d428a26d208973b71754104a7e  ./src/aria_x/web/style.css
+20b4dcdee962a3cf0185d48b5e2f3a993de73cbc0a91aff8fcdb18ee4f7f022b  ./src/aria_x/web/index.html
+00f373201b31aa40e0072aacc09ad8a1d1a5d8c21dfe975a42ed92bda958abf8  ./src/aria_x/web/style.css
 1f44cd75986c687bb1d703c49bc6ca66f58b66f5997604a17f6983ad3beda12c  ./tests/test_agent_loop.py
 627a364f40321ec38f5bbd336117b963361a642c37f35b5e9e6ccb41e78ac643  ./tests/test_api.py
 b94d8db1b0e860e4cb2af4beac76fca0311d4bffa7c72ec0f6d10f0d2987db5a  ./tests/test_approval.py

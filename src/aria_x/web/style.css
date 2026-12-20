@@ -639,7 +639,8 @@ html, body {
 }
 
 .ax-drawer-approvals {
-  flex: none; max-height: 210px; overflow-y: auto;
+  flex: none; max-height: min(310px, 39vh);
+  display: flex; flex-direction: column; overflow: hidden;
   border: 1px solid var(--d-border); border-radius: 16px;
   background: var(--d-surface); padding: 10px;
 }
@@ -806,6 +807,9 @@ html, body {
 .btn.ghost:hover:not(:disabled) { background: var(--d-surface-hover); color: var(--d-text); }
 .btn.small { height: 27px; padding: 0 10px; font-size: 12px; }
 .btn.icon-only { width: 32px; padding: 0; }
+.btn.ax-settings-btn { width: 34px; height: 34px; color: var(--d-text); }
+.btn.ax-settings-btn svg { width: 19px; height: 19px; display: block; transition: transform 280ms var(--ax-ease); }
+.btn.ax-settings-btn:hover svg { transform: rotate(24deg); }
 
 .ax-pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -986,19 +990,24 @@ html, body {
 .task-status.running { background: var(--d-accent-soft); color: var(--d-accent); }
 
 /* Approvals (shared in drawer & overview if needed) */
-.approval-list { display: flex; flex-direction: column; gap: 8px; }
+.approval-list {
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 0; overflow-y: auto; padding-right: 2px;
+}
 .approval {
   border-radius: 14px; border: 1px solid var(--d-warn); background: var(--d-bg); padding: 9px;
 }
-.approval-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.approval-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 4px; }
 .approval-tool { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--d-text); }
-.approval-meta { font-size: 11.5px; color: var(--d-muted); margin: 0 0 5px; }
+.approval-meta { font-size: 11.5px; color: var(--d-muted); margin: 0 0 5px; line-height: 1.4; }
 .approval-args {
   margin: 0 0 8px; padding: 6px 8px; border-radius: 10px;
   background: var(--d-surface); border: 1px solid var(--d-border-soft);
-  font-family: var(--mono); font-size: 11px; max-height: 92px; overflow: auto; white-space: pre-wrap;
+  font-family: var(--mono); font-size: 11px; line-height: 1.38;
+  max-height: 68px; overflow: auto; white-space: pre-wrap;
 }
-.approval-actions { display: flex; gap: 6px; }
+.approval-actions { display: flex; gap: 8px; }
+.approval-actions .btn { flex: 1 1 0; justify-content: center; }
 
 /* Empty state */
 .empty-state {

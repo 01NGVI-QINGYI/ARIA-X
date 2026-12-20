@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img"
+     aria-labelledby="ltitle ldesc"
+     font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans', sans-serif">
+  <title id="ltitle">ARIA-X Architectural Lineage &amp; Fusion</title>
+  <desc id="ldesc">Compact lineage diagram showing how Cairn, ARTEX, and PentAGI fuse into ARIA-X's stdlib core (store, engine, guarded execution) and reproducible outputs (report, server, web console).</desc>
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="0%" r="85%">
+      <stop offset="0%" stop-color="#e3ecf8"/>
+      <stop offset="100%" stop-color="#f0f4f9"/>
+    </radialGradient>
+    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#205cc4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="sh" x="-4%" y="-10%" width="108%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#182f55" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1,1.6 L8.8,5 L1,8.4 z" fill="#205cc4"/>
+    </marker>
+    <style>
+      .frame { fill: url(#bgGlow); stroke: #d5dfed; stroke-width: 1.5; }
+      .lbl { fill: #205cc4; font-size: 11.5px; letter-spacing: 1.4px; font-weight: 700; }
+      .card { fill: #ffffff; stroke: #d5dfed; stroke-width: 1.25; filter: url(#sh); }
+      .c-store { fill: #ecfdf5; stroke: #059669; stroke-width: 1.4; filter: url(#sh); }
+      .c-eng { fill: #eaf2ff; stroke: #205cc4; stroke-width: 1.4; filter: url(#sh); }
+      .c-exec { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.4; filter: url(#sh); }
+      .c-out { fill: #ffffff; stroke: #205cc4; stroke-width: 1.5; filter: url(#sh); }
+      .h { fill: #17263e; font-size: 15px; font-weight: 700; }
+      .h-grn { fill: #065f46; font-size: 14.5px; font-weight: 700; }
+      .h-blu { fill: #1e40af; font-size: 14.5px; font-weight: 700; }
+      .h-prp { fill: #5b21b6; font-size: 14.5px; font-weight: 700; }
+      .s { fill: #475569; font-size: 12.2px; }
+      .out-row { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
+      .out-k { fill: #1e40af; font-size: 12.5px; font-weight: 700; }
+      .out-v { fill: #304665; font-size: 11.8px; }
+      .tag-amb { fill: #fff8e6; stroke: #f59e0b; stroke-width: 1; }
+      .tag-blu { fill: #eaf2ff; stroke: #60a5fa; stroke-width: 1; }
+      .tag-prp { fill: #f5f3ff; stroke: #a78bfa; stroke-width: 1; }
+      .tt-amb { fill: #92400e; font-size: 10.5px; font-weight: 700; }
+      .tt-blu { fill: #1e40af; font-size: 10.5px; font-weight: 700; }
+      .tt-prp { fill: #5b21b6; font-size: 10.5px; font-weight: 700; }
+      .wire { stroke: #6f90c2; stroke-width: 1.5; fill: none; }
+    </style>
+  </defs>
+
+  <rect class="frame" x="1" y="1" width="1198" height="308" rx="18"/>
+
+  <!-- Column headers -->
+  <text x="28" y="34" class="lbl">UPSTREAM LINEAGE</text>
+  <text x="424" y="34" class="lbl">ARIA-X CORE (STDLIB ONLY)</text>
+  <text x="868" y="34" class="lbl">REPRODUCIBLE OUTPUTS</text>
+
+  <!-- Col 1: Upstream -->
+  <rect class="card" x="28" y="50" width="326" height="68" rx="12"/>
+  <text x="46" y="76" class="h">Cairn</text>
+  <rect class="tag-amb" x="272" y="61" width="68" height="20" rx="10"/>
+  <text x="306" y="74.5" text-anchor="middle" class="tt-amb">AGPL-3.0</text>
+  <text x="46" y="101" class="s">Fact/Intent/Hint board · OODA state search</text>
+
+  <rect class="card" x="28" y="132" width="326" height="68" rx="12"/>
+  <text x="46" y="158" class="h">ARTEX</text>
+  <rect class="tag-blu" x="272" y="143" width="68" height="20" rx="10"/>
+  <text x="306" y="156.5" text-anchor="middle" class="tt-blu">AGPL-3.0</text>
+  <text x="46" y="183" class="s">Dual graph · Planner intents · Todos &amp; approvals</text>
+
+  <rect class="card" x="28" y="214" width="326" height="68" rx="12"/>
+  <text x="46" y="240" class="h">PentAGI</text>
+  <rect class="tag-prp" x="288" y="225" width="52" height="20" rx="10"/>
+  <text x="314" y="238.5" text-anchor="middle" class="tt-prp">MIT</text>
+  <text x="46" y="265" class="s">4 specialists · LLM router · Sandbox &amp; memory</text>
+
+  <!-- Col 1 -> Col 2 wires -->
+  <path class="wire" d="M354 84 H419" marker-end="url(#arr)"/>
+  <path class="wire" d="M354 90 C390 90, 386 156, 419 156" marker-end="url(#arr)"/>
+  <path class="wire" d="M354 158 C386 158, 390 94, 419 94" marker-end="url(#arr)"/>
+  <path class="wire" d="M354 166 H419" marker-end="url(#arr)"/>
+  <path class="wire" d="M354 248 H419" marker-end="url(#arr)"/>
+
+  <!-- Col 2: ARIA-X Core -->
+  <rect class="c-store" x="424" y="50" width="372" height="68" rx="12"/>
+  <text x="442" y="76" class="h-grn">Unified State — store/</text>
+  <text x="442" y="101" class="s">15-table SQLite WAL · Exploration + Asset graphs</text>
+
+  <rect class="c-eng" x="424" y="132" width="372" height="68" rx="12"/>
+  <text x="442" y="158" class="h-blu">Orchestration — engine/</text>
+  <text x="442" y="183" class="s">6-stage loop · 4D budgets · Project lock &amp; resume</text>
+
+  <rect class="c-exec" x="424" y="214" width="372" height="68" rx="12"/>
+  <text x="442" y="240" class="h-prp">Guarded Execution — agents · tools · llm</text>
+  <text x="442" y="265" class="s">31 tools · Sandbox · Scope + DNS pin · Approvals</text>
+
+  <!-- Col 2 -> Col 3 convergence wires -->
+  <path class="wire" d="M796 84 C832 84, 832 152, 862 152" marker-end="url(#arr)"/>
+  <path class="wire" d="M796 166 H862" marker-end="url(#arr)"/>
+  <path class="wire" d="M796 248 C832 248, 832 180, 862 180" marker-end="url(#arr)"/>
+
+  <!-- Col 3: Reproducible Outputs -->
+  <rect class="c-out" x="868" y="50" width="304" height="232" rx="14"/>
+  <rect x="868" y="50" width="5" height="232" rx="2.5" fill="#205cc4"/>
+
+  <g transform="translate(886, 62) scale(0.55)">
+    <path d="M22 2 40 9v13c0 10-7.6 17.4-18 20C11.6 39.4 4 32 4 22V9Z"
+          fill="none" stroke="url(#brandGrad)" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M22 11v22M13 22h18" stroke="url(#brandGrad)" stroke-width="1.8" opacity=".6"/>
+    <circle cx="22" cy="22" r="4.8" fill="url(#brandGrad)"/>
+  </g>
+  <text x="918" y="80" class="h-blu">ARIA-X v0.7.0</text>
+
+  <rect class="out-row" x="886" y="96" width="270" height="50" rx="9"/>
+  <text x="898" y="116" class="out-k">report/</text>
+  <text x="898" y="135" class="out-v">Evidence reports &amp; chains (MD/HTML/JSON)</text>
+
+  <rect class="out-row" x="886" y="156" width="270" height="50" rx="9"/>
+  <text x="898" y="176" class="out-k">server/</text>
+  <text x="898" y="195" class="out-v">127.0.0.1 API · Bearer auth · lock-free SSE</text>
+
+  <rect class="out-row" x="886" y="216" width="270" height="50" rx="9"/>
+  <text x="898" y="236" class="out-k">web/</text>
+  <text x="898" y="255" class="out-v">Light/Dark 3-column zero-CDN console</text>
+</svg>

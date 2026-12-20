@@ -178,17 +178,21 @@ Static: `GET /` → `web/index.html`, `GET /static/*`.
 
 ```
 GET  /api/health                -> {ok, version, time}
-GET  /api/config                -> config.public_dict() + tools catalog + scope summary
+GET  /api/config                -> config.public_dict() + tools catalog + scope summary + api_key_configured
+POST /api/config/llm            {provider?, model?, base_url?, api_key?, role_models?} -> {ok, llm, api_key_configured}
 GET  /api/projects              -> [Project]
 POST /api/projects              {name, goal, scope?} -> Project
 GET  /api/projects/<id>         -> {project, counts, runs, findings, assets, todos}
 GET  /api/projects/<id>/graph   -> graph_overview
+GET  /api/projects/<id>/coverage -> {project_id, total_assets, probed_count, unprobed_count, coverage_ratio, by_kind, assets, chains}
 GET  /api/projects/<id>/traces?task_id=&limit=
 GET  /api/projects/<id>/audit
 GET  /api/projects/<id>/report  -> latest report markdown (or 404)
 POST /api/projects/<id>/runs    {goal?} -> {run_id}  (start_background)
+POST /api/projects/<id>/resume  {run_id?} -> {ok, run_id, project_id, resumed}
 GET  /api/runs/<id>             -> status + budget + tasks
 POST /api/runs/<id>/stop        -> {ok}
+POST /api/runs/<id>/resume      -> {ok, run_id, project_id, resumed}
 POST /api/projects/<id>/hints   {content} -> {ok}    (human hint, also a chat message)
 GET  /api/projects/<id>/events  -> text/event-stream (SSE, Last-Event-ID resume / replay, heartbeat)
 GET  /api/approvals?project_id= -> pending

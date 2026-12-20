@@ -431,4 +431,63 @@ def _safe_retrieve(store: Store, project_id: str, query: str) -> list[SearchHit]
         return []
 
 
-__all__ = ["DEFAULT_CONTEXT_CHARS", "render_context", "scope_note"]
+def summarize_coverage(store: Store, project_id: str) -> dict[str, Any]:
+    """Compute per-asset probe coverage reusing the planner's exact granularity.
+
+    Read-only helper shared with the HTTP control plane
+    (``GET /api/projects/{project_id}/coverage``) so the console and planner
+    never disagree on whether an asset has been probed.
+    """
+    assets = _safe_assets(store, project_id)
+    coverage = _safe_probe_coverage(store, project_id)
+
+    # Map each normalized coverage key to the aggregated probe counts that hit it.
+    key_to_probes: dict[str, dict[str, int]] = {}
+    for target, action_counts in coverage.items():
+        for key in _target_coverage_keys(target):
+            bucket = key_to_probes.setdefault(key, {})
+            for action, count in action_counts.items():
+                bucket[action] = bucket.get(action, 0) + int(count)
+
+    by_kind: dict[str, dict[str, int]] = {}
+    items: list[dict[str, Any]] = []
+    probed_count = 0
+    for asset in assets:
+        keys = _asset_coverage_keys(asset.value, asset.kind)
+        matched: dict[str, int] = {}
+        for key in keys:
+            for action, count in key_to_probes.get(key, {}).items():
+                matched[action] = matched.get(action, 0) + int(count)
+        probed = bool(matched)
+        if probed:
+            probed_count += 1
+        kind_entry = by_kind.setdefault(asset.kind, {"total": 0, "probed": 0})
+        kind_entry["total"] += 1
+        if probed:
+            kind_entry["probed"] += 1
+        items.append({
+            "id": asset.id,
+            "kind": asset.kind,
+            "value": asset.value,
+            "probed": probed,
+            "probes": matched,
+            "first_seen": asset.first_seen,
+            "last_seen": asset.last_seen,
+        })
+
+    # Show unprobed assets first (matching ## ASSETS & ## COVERAGE priority).
+    items.sort(key=lambda item: (1 if item["probed"] else 0, str(item["kind"]), str(item["value"])))
+    total = len(assets)
+    unprobed_count = total - probed_count
+    ratio = round(probed_count / total, 4) if total > 0 else 0.0
+    return {
+        "total_assets": total,
+        "probed_count": probed_count,
+        "unprobed_count": unprobed_count,
+        "coverage_ratio": ratio,
+        "by_kind": by_kind,
+        "assets": items,
+    }
+
+
+__all__ = ["DEFAULT_CONTEXT_CHARS", "render_context", "scope_note", "summarize_coverage"]

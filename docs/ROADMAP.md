@@ -85,6 +85,9 @@
 - [x] **Loot 管道（v0.5.0）**：工具输出命中高精度凭据形态自动生成事实+提示；只扫输出侧（自触发防护）、值永不入库、逐证据去重、操作者提示优先。
 - [x] **AD/内网探测（v0.5.0）**：`ad_scan`（netexec smb）：CIDR 逐地址授权（fail-closed，修复终端启发式的范围绕过）、JSON 回流 host/share/user 资产、零解析响亮失败。
 - [x] **覆盖度视图（v0.5.0）**：planner 上下文展示从未探测过的资产（审计聚合单查询）；打包一致性测试自动校验徽章/版本/工具数与仓库实态。
+- [x] **终端区间授权与 Loot 扩充（v0.5.1）**：terminal CIDR/横杠区间级授权、doctor netexec 检查、JWT/GitLab/Slack/Google 凭据形态与脱敏超集。
+- [x] **AD 套件延续、攻击链组合器与凭据验证（v0.6.0）**：`ad_scan` LDAP/Kerberos、`import_impacket`、三重门控 `credential_test`、报告多跳攻击链组合、黑板分级压缩与 Prompt Injection 标记（phase 1）。
+- [x] **Web 控制台全面重构与控制面补齐（v0.6.5）**：浅/深双主题三栏离线控制台、Coverage & 攻击链视图、大字号直缩放探索图谱、SSE 动效实时指挥抽屉、左侧栏导入 AI 模型弹窗（支持 DeepSeek/GLM/MiniMax/Kimi/Qwen/OpenAI/Anthropic/Ollama/Mock）以及 `/api/projects/<id>/coverage`、`/resume`、`/api/config/llm` 接口。
 
 ## v0.5 —— 下一步（按优先级）
 

@@ -1,4 +1,4 @@
-/* ARIA-X console — vanilla ES2020, no build step, no external resources. */
+/* ARIA-X v0.6.5 console — vanilla ES2020, no build step, zero CDN, DOM-safe. */
 (() => {
   "use strict";
 
@@ -10,6 +10,9 @@
     tab: "aria-x.tab",
     project: "aria-x.project",
     lang: "aria-x.lang",
+    theme: "aria-x.theme",
+    sidebar: "aria-x.sidebar",
+    drawer: "aria-x.drawer",
   };
 
   const I18N = typeof window !== "undefined" && window.ARIA_X_I18N ? window.ARIA_X_I18N : null;
@@ -17,28 +20,89 @@
   function normalizeLang(raw) {
     if (I18N && typeof I18N.normalizeLanguage === "function") return I18N.normalizeLanguage(raw);
     const v = String(raw || "").trim().toLowerCase();
-    if (v === "zh" || v.startsWith("zh-cn") || v.startsWith("zh_cn") || v.startsWith("zh-hans")) return "zh-CN";
+    if (v === "zh" || v.startsWith("zh-") || v.startsWith("zh_")) return "zh-CN";
     if (v === "ja" || v === "jp" || v.startsWith("ja-") || v.startsWith("ja_")) return "ja";
     return "en";
   }
 
-  const EVENT_TYPES = [
-    "run.started", "run.finished", "run.failed", "run.paused", "run.resumed",
-    "task.started", "task.finished", "task.failed",
-    "node.created", "node.updated", "asset.found", "finding.created",
-    "todo.updated", "trace", "log", "llm.call", "tool.call",
-    "approval.requested", "approval.decided", "budget", "report.ready",
-    "hint", "error",
-  ];
+  function detectInitialLang() {
+    const saved = localStorage.getItem(STORAGE.lang);
+    if (saved) return normalizeLang(saved);
+    if (I18N && typeof I18N.detectBrowserLanguage === "function") {
+      return normalizeLang(I18N.detectBrowserLanguage());
+    }
+    if (typeof navigator !== "undefined" && navigator) {
+      const first = (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || "";
+      if (first) return normalizeLang(first);
+    }
+    return "en";
+  }
 
   const KIND_STYLE = {
-    goal: { color: "#fbbf24", radius: 15, label: true },
-    intent: { color: "#22d3ee", radius: 12, label: true },
-    fact: { color: "#60a5fa", radius: 8, label: true },
-    finding: { color: "#fb7185", radius: 11, label: true },
-    hint: { color: "#c084fc", radius: 10, label: true },
-    note: { color: "#94a3b8", radius: 7, label: true },
-    guide: { color: "#34d399", radius: 9, label: true },
+    goal: { color: "#d97706", darkColor: "#fbbf24" },
+    intent: { color: "#205cc4", darkColor: "#5b8ae1" },
+    fact: { color: "#059669", darkColor: "#34d399" },
+    finding: { color: "#e11d48", darkColor: "#fb7185" },
+    hint: { color: "#7c3aed", darkColor: "#c084fc" },
+    note: { color: "#64748b", darkColor: "#94a3b8" },
+    guide: { color: "#0d9488", darkColor: "#2dd4bf" },
+  };
+
+  const AI_PRESETS = {
+    deepseek: {
+      provider: "openai",
+      model: "deepseek-flash",
+      base_url: "https://api.deepseek.com",
+      models: ["deepseek-flash", "deepseek-v4-pro"],
+    },
+    glm: {
+      provider: "openai",
+      model: "glm-5.4",
+      base_url: "https://open.bigmodel.cn/api/paas/v4",
+      models: ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5-turbo"],
+    },
+    minimax: {
+      provider: "openai",
+      model: "MiniMax-M4",
+      base_url: "https://api.minimax.cn/v1",
+      models: ["MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash"],
+    },
+    kimi: {
+      provider: "openai",
+      model: "kimi-k3.1-pro",
+      base_url: "https://api.moonshot.cn/v1",
+      models: ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"],
+    },
+    qwen: {
+      provider: "openai",
+      model: "qwen4-max",
+      base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      models: ["qwen4-max", "qwen3.8-max", "qwen3.8-flash"],
+    },
+    openai: {
+      provider: "openai",
+      model: "gpt-6.3-astra",
+      base_url: "https://api.openai.com/v1",
+      models: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+    },
+    anthropic: {
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      base_url: "https://api.anthropic.com",
+      models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+    },
+    ollama: {
+      provider: "ollama",
+      model: "qwen4",
+      base_url: "http://127.0.0.1:11434",
+      models: ["qwen4", "qwen3-coder:30b", "llama4:scout", "deepseek-v4.1-flash"],
+    },
+    mock: {
+      provider: "mock",
+      model: "mock",
+      base_url: "",
+      models: ["mock"],
+    },
   };
 
   const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -51,12 +115,18 @@
     token: localStorage.getItem(STORAGE.token) || "",
     pollMs: Number(localStorage.getItem(STORAGE.poll)) || 3000,
     tab: localStorage.getItem(STORAGE.tab) || "overview",
-    lang: normalizeLang(localStorage.getItem(STORAGE.lang)),
+    lang: detectInitialLang(),
+    theme: localStorage.getItem(STORAGE.theme) === "dark" ? "dark" : "light",
+    sidebarCollapsed: localStorage.getItem(STORAGE.sidebar) === "1",
+    drawerCollapsed: localStorage.getItem(STORAGE.drawer) === "1",
     config: null,
     projects: [],
     projectId: localStorage.getItem(STORAGE.project) || "",
     detail: null,
     graph: null,
+    coverage: null,
+    coverageSeq: 0,
+    coverageFilter: "all",
     run: null,
     currentRunId: "",
     approvals: [],
@@ -68,12 +138,17 @@
     findingFilter: "",
     assetFilter: "",
     assetSearch: "",
+    graphSearch: "",
+    graphHiddenKinds: new Set(),
+    graphViewport: { scale: 1, tx: 0, ty: 0, baseWidth: 1180, baseHeight: 680 },
     events: [],
     eventTypes: new Set(),
     timelinePaused: false,
     timelineFilter: "",
     timelineType: "",
+    drawerSseFilter: "all",
     sseConnected: false,
+    sseConnectedAt: 0,
     sseSeq: 0,
     sseAbort: null,
     sseReconnectTimer: null,
@@ -132,29 +207,6 @@
   function labelAssetKind(kind) { return labelFromMap("assetKind", kind, "artifact"); }
   function labelGraphLayer(layerKey) { return labelFromMap("graph.layer", layerKey, String(layerKey || "").toUpperCase()); }
 
-  function applyStaticI18n() {
-    if (document.documentElement) document.documentElement.lang = state.lang;
-    document.title = t("meta.title");
-    for (const node of document.querySelectorAll("[data-i18n]")) {
-      const key = node.getAttribute("data-i18n");
-      if (key) node.textContent = t(key);
-    }
-    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
-      const key = node.getAttribute("data-i18n-placeholder");
-      if (key) node.setAttribute("placeholder", t(key));
-    }
-    for (const node of document.querySelectorAll("[data-i18n-title]")) {
-      const key = node.getAttribute("data-i18n-title");
-      if (key) node.setAttribute("title", t(key));
-    }
-    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
-      const key = node.getAttribute("data-i18n-aria-label");
-      if (key) node.setAttribute("aria-label", t(key));
-    }
-    const langSelect = $("language-select");
-    if (langSelect) langSelect.value = state.lang;
-  }
-
   // ---------------------------------------------------------------- helpers
 
   const $ = (id) => document.getElementById(id);
@@ -175,6 +227,7 @@
   }
 
   function replace(node, children) {
+    if (!node) return;
     node.replaceChildren(...children.filter(Boolean));
   }
 
@@ -187,9 +240,7 @@
     return Object.values(obj).reduce((acc, value) => acc + (Number(value) || 0), 0);
   }
 
-  function pad2(value) {
-    return String(value).padStart(2, "0");
-  }
+  function pad2(value) { return String(value).padStart(2, "0"); }
 
   function fmtDateTime(iso) {
     if (!iso) return "—";
@@ -221,10 +272,6 @@
     if (hours) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
     if (minutes) return `${minutes}m ${String(secs).padStart(2, "0")}s`;
     return `${secs}s`;
-  }
-
-  function titleCase(value) {
-    return String(value || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function severityClass(severity) {
@@ -262,6 +309,93 @@
     if (!target) return false;
     const tag = target.tagName;
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
+
+  // ------------------------------------------------------- theme & shell UI
+
+  function applyTheme() {
+    if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+      document.documentElement.setAttribute("data-theme", state.theme);
+    }
+    const icon = $("theme-toggle-icon");
+    const label = $("theme-toggle-label");
+    if (icon) icon.textContent = state.theme === "dark" ? "☀" : "☾";
+    if (label) {
+      label.textContent = state.theme === "dark" ? t("sidebar.themeLight") : t("sidebar.themeDark");
+    }
+  }
+
+  function setTheme(nextTheme, { persist = true } = {}) {
+    state.theme = nextTheme === "dark" ? "dark" : "light";
+    if (persist) localStorage.setItem(STORAGE.theme, state.theme);
+    applyTheme();
+  }
+
+  function applyShellLayout() {
+    const sidebar = $("ax-sidebar");
+    if (sidebar) sidebar.classList.toggle("is-collapsed", state.sidebarCollapsed);
+    const toggleLabel = $("sidebar-toggle-label");
+    if (toggleLabel) {
+      toggleLabel.textContent = state.sidebarCollapsed ? t("sidebar.expand") : t("sidebar.collapse");
+    }
+    const drawer = $("ax-drawer");
+    if (drawer) drawer.classList.toggle("is-collapsed", state.drawerCollapsed);
+    const openBtn = $("drawer-open-btn");
+    if (openBtn) openBtn.hidden = !state.drawerCollapsed;
+  }
+
+  function setSidebarCollapsed(collapsed) {
+    state.sidebarCollapsed = Boolean(collapsed);
+    localStorage.setItem(STORAGE.sidebar, state.sidebarCollapsed ? "1" : "0");
+    applyShellLayout();
+  }
+
+  function setDrawerCollapsed(collapsed) {
+    state.drawerCollapsed = Boolean(collapsed);
+    localStorage.setItem(STORAGE.drawer, state.drawerCollapsed ? "1" : "0");
+    applyShellLayout();
+  }
+
+  function setLangPopupOpen(open) {
+    const wrap = $("lang-wrap");
+    const trigger = $("lang-trigger");
+    if (wrap) wrap.classList.toggle("is-open", Boolean(open));
+    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function syncLangMenuUI() {
+    const triggerLabel = $("lang-trigger-label");
+    if (triggerLabel) triggerLabel.textContent = languageDisplayName(state.lang);
+    const langSelect = $("language-select");
+    if (langSelect) langSelect.value = state.lang;
+    for (const opt of document.querySelectorAll(".ax-lang-opt")) {
+      const code = opt.getAttribute("data-lang");
+      opt.setAttribute("aria-selected", code === state.lang ? "true" : "false");
+    }
+  }
+
+  function applyStaticI18n() {
+    if (document.documentElement) document.documentElement.lang = state.lang;
+    document.title = t("meta.title");
+    for (const node of document.querySelectorAll("[data-i18n]")) {
+      const key = node.getAttribute("data-i18n");
+      if (key) node.textContent = t(key);
+    }
+    for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+      const key = node.getAttribute("data-i18n-placeholder");
+      if (key) node.setAttribute("placeholder", t(key));
+    }
+    for (const node of document.querySelectorAll("[data-i18n-title]")) {
+      const key = node.getAttribute("data-i18n-title");
+      if (key) node.setAttribute("title", t(key));
+    }
+    for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
+      const key = node.getAttribute("data-i18n-aria-label");
+      if (key) node.setAttribute("aria-label", t(key));
+    }
+    syncLangMenuUI();
+    applyTheme();
+    applyShellLayout();
   }
 
   // --------------------------------------------------------------- transport
@@ -330,8 +464,11 @@
     for (const panel of document.querySelectorAll(".panel")) {
       panel.hidden = panel.id !== `panel-${name}`;
     }
+    const main = $("main");
+    if (main) main.scrollTop = 0;
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     if (name === "graph") { ensureGraph().then((ok) => { if (ok) renderGraph(); }).catch(() => {}); }
+    if (name === "coverage") { ensureCoverage().then((ok) => { if (ok) renderCoverage(); }).catch(() => {}); }
     if (name === "report") { loadReport().catch(() => {}); }
     if (name === "settings") { loadSettings().catch(() => {}); }
     if (name === "timeline") { renderTimeline(); scrollTimeline(); }
@@ -342,8 +479,8 @@
       button.addEventListener("click", () => setTab(button.dataset.tab));
       button.addEventListener("keydown", (event) => {
         let target = null;
-        if (event.key === "ArrowRight") target = (index + 1) % tabButtons.length;
-        else if (event.key === "ArrowLeft") target = (index - 1 + tabButtons.length) % tabButtons.length;
+        if (event.key === "ArrowDown" || event.key === "ArrowRight") target = (index + 1) % tabButtons.length;
+        else if (event.key === "ArrowUp" || event.key === "ArrowLeft") target = (index - 1 + tabButtons.length) % tabButtons.length;
         else if (event.key === "Home") target = 0;
         else if (event.key === "End") target = tabButtons.length - 1;
         if (target === null) return;
@@ -355,9 +492,31 @@
 
   // -------------------------------------------------------------- data load
 
+  function updateAiBadgeFromConfig() {
+    const llm = state.config && state.config.llm ? state.config.llm : null;
+    const pill = $("ai-model-pill");
+    if (pill && llm) {
+      pill.textContent = llm.model || llm.provider || "mock";
+    }
+    const statusPill = $("ai-status-pill");
+    const statusText = $("ai-status-text");
+    if (statusPill && statusText && llm) {
+      const configured = Boolean(
+        (state.config && state.config.api_key_configured) ||
+        llm.api_key_configured ||
+        llm.provider === "mock" ||
+        llm.provider === "scenario"
+      );
+      statusPill.classList.toggle("ok", configured);
+      statusPill.classList.toggle("warn", !configured);
+      statusText.textContent = configured ? t("ai.apiKeyConfigured") : t("ai.apiKeyMissing");
+    }
+  }
+
   async function loadConfig(force = false) {
     if (state.config && !force) return state.config;
     state.config = await api("/api/config");
+    updateAiBadgeFromConfig();
     renderSettings();
     return state.config;
   }
@@ -402,6 +561,8 @@
     state.refreshing = false;
     state.detail = null;
     state.graph = null;
+    state.coverage = null;
+    state.coverageSeq += 1;
     state.run = null;
     state.findings = [];
     state.assets = [];
@@ -415,8 +576,10 @@
     state.sseLastEventId = "";
     state.seenEventIds = new Set();
     renderTimelineEvents();
+    renderDrawerSseFeed();
     resetReportView(state.projectId ? "initial" : "noProject");
     resetGraphView();
+    renderCoverage();
     if (!state.projectId) { clearProject(); return; }
     connectSSE();
     await refreshProject({ full: true, force: true });
@@ -427,14 +590,20 @@
     $("overview-content").hidden = true;
     $("project-name").textContent = "—";
     $("project-goal").textContent = "—";
+    const topTitle = $("topbar-project-title");
+    if (topTitle) topTitle.textContent = "ARIA-X";
     $("run-id").textContent = "—";
     $("run-state").className = "chip idle";
     $("run-state").textContent = labelStatus("created");
     setChip($("run-chip"), "idle", labelStatus("idle"));
     $("btn-start").disabled = true;
+    const resumeBtn = $("btn-resume");
+    if (resumeBtn) resumeBtn.disabled = true;
     $("btn-stop").disabled = true;
-    $("approval-list").replaceChildren(el("p", "muted", t("approvals.selectFirst")));
+    $("approval-list").replaceChildren(el("p", "muted small", t("approvals.selectFirst")));
     $("approval-count").textContent = t("approvals.pending", { count: 0 });
+    const covBadge = $("tab-coverage-pct");
+    if (covBadge) covBadge.hidden = true;
     resetReportView("noProject");
     resetGraphView();
     disconnectSSE();
@@ -457,15 +626,12 @@
       const active = runs.find((run) => run.status === "running" || run.status === "paused") || runs[0];
       if (active && active.id) {
         state.currentRunId = active.id;
-        // Render the run row from the project aggregate immediately; enrich it
-        // with budget/tasks when the run endpoint answers. This keeps the chip
-        // and elapsed readout correct even if that second request is slow.
         state.run = { run: active, tasks: [], budget: active.budget || {}, usage: active.usage || {} };
         try {
           const fullRun = await api(`/api/runs/${encodeURIComponent(active.id)}`);
           if (reqSeq !== state.refreshSeq || projectId !== state.projectId) return;
           if (fullRun) state.run = fullRun;
-        } catch { /* keep the aggregate fallback */ }
+        } catch { /* keep aggregate fallback */ }
       } else {
         state.currentRunId = "";
         state.run = null;
@@ -478,6 +644,14 @@
       } catch {
         if (reqSeq !== state.refreshSeq || projectId !== state.projectId) return;
         state.approvals = [];
+      }
+      if (full || state.tab === "coverage" || !state.coverage) {
+        ensureCoverage().then((ok) => {
+          if (ok && projectId === state.projectId) {
+            renderCoverage();
+            renderOverview();
+          }
+        }).catch(() => {});
       }
       renderOverview();
       renderFindings();
@@ -578,10 +752,11 @@
     const findings = state.findings.length;
     const findingsBySeverity = counts.findings_by_severity || {};
     const budget = currentBudget();
-    const record = (state.run && state.run.run) || {};
 
     $("project-name").textContent = project.name || project.id;
     $("project-goal").textContent = project.goal || t("overview.noGoal");
+    const topTitle = $("topbar-project-title");
+    if (topTitle) topTitle.textContent = project.name || project.id;
     const projectStatus = project.status || "active";
     setChip($("project-status"), project.status === "active" ? "ok" : "idle", labelStatus(projectStatus));
 
@@ -593,18 +768,29 @@
       metaItem(t("overview.metaRuns"), String((detail.runs || []).length)),
     ]);
 
-    // stats -------------------------------------------------------------
     const severitySub = Object.entries(findingsBySeverity)
       .sort((a, b) => (SEVERITY_ORDER[a[0]] ?? 9) - (SEVERITY_ORDER[b[0]] ?? 9))
       .map(([severity, value]) => `${value} ${labelSeverity(severity)}`)
       .join(t("overview.statFindingsSep"));
+
+    const cov = state.coverage;
+    const covRatioPct = cov
+      ? (typeof cov.coverage_ratio === "number"
+        ? Math.round(cov.coverage_ratio * 100)
+        : (typeof cov.coverage_pct === "number" ? cov.coverage_pct : null))
+      : null;
+    const covPct = covRatioPct !== null ? `${covRatioPct}%` : "—";
+    const covSub = cov
+      ? t("overview.statCoverageSub", { probed: cov.probed_count || 0, unprobed: cov.unprobed_count || 0 })
+      : t("overview.statAssetsKinds", { count: Object.keys(assets).length });
+
     replace($("overview-stats"), [
       statCard("k-facts", t("overview.statFacts"), num(nodes.fact || 0), t("overview.statFactsSub")),
-      statCard("k-intents", t("overview.statIntents"), num(nodes.intent || 0), t("overview.statIntentsSub")),
       statCard("k-findings", t("overview.statFindings"), num(findings), severitySub || t("overview.statFindingsNone")),
+      statCard("k-coverage", t("overview.statCoverage"), covPct, covSub),
       statCard("k-assets", t("overview.statAssets"), num(sumValues(assets)), t("overview.statAssetsKinds", { count: Object.keys(assets).length })),
+      statCard("k-intents", t("overview.statIntents"), num(nodes.intent || 0), t("overview.statIntentsSub")),
       statCard("k-todos", t("overview.statTodos"), num(counts.todos || state.todos.length), t("overview.statTodosSub")),
-      statCard("k-traces", t("overview.statTraces"), num(counts.traces || 0), t("overview.statTracesSub")),
       statCard("k-tokens", t("overview.statTokens"), num(budget.tokens || 0), t("overview.statTokensSub")),
       statCard("k-tools", t("overview.statTools"), num(budget.usage.tool_calls || 0), t("overview.statToolsSub")),
     ]);
@@ -623,8 +809,11 @@
     $("run-id").textContent = record ? record.id : "—";
     $("run-elapsed").textContent = record ? fmtDuration(budget.elapsed) : "—";
     const running = Boolean(record && (record.status === "running" || record.status === "paused"));
+    const resumable = Boolean(record && !running && ["failed", "interrupted", "budget", "cancelled"].includes(record.status));
     $("btn-start").disabled = running;
     $("btn-stop").disabled = !running;
+    const resumeBtn = $("btn-resume");
+    if (resumeBtn) resumeBtn.disabled = !resumable;
     $("run-goal").placeholder = state.detail && state.detail.project
       ? t("overview.runGoalPlaceholderWithGoal", { goal: state.detail.project.goal })
       : t("overview.runGoalPlaceholder");
@@ -702,8 +891,14 @@
     const badge = $("approval-count");
     badge.textContent = t("approvals.pending", { count: approvals.length });
     badge.className = `chip ${approvals.length ? "warn" : "idle"}`;
+
+    const sideApprovalBtn = $("sidebar-approval-btn");
+    const sideApprovalText = $("sidebar-approval-text");
+    if (sideApprovalBtn) sideApprovalBtn.classList.toggle("is-zero", approvals.length === 0);
+    if (sideApprovalText) sideApprovalText.textContent = t("sidebar.pendingApprovals", { count: approvals.length });
+
     if (!approvals.length) {
-      replace(list, [el("p", "muted", t("approvals.empty"))]);
+      replace(list, [el("p", "muted small", t("approvals.empty"))]);
       return;
     }
     replace(list, approvals.map((approval) => {
@@ -765,6 +960,27 @@
     }
   }
 
+  async function resumeRun() {
+    if (!state.projectId) { toast(t("toast.selectEngagementFirst"), "warn"); return; }
+    const button = $("btn-resume");
+    if (button) button.disabled = true;
+    const goal = $("run-goal").value.trim();
+    const path = state.currentRunId
+      ? `/api/runs/${encodeURIComponent(state.currentRunId)}/resume`
+      : `/api/projects/${encodeURIComponent(state.projectId)}/resume`;
+    try {
+      const body = goal ? { goal } : {};
+      const result = await api(path, { method: "POST", body });
+      toast(t("toast.runResumed", { runId: result.run_id || state.currentRunId }));
+      $("run-goal").value = "";
+      await refreshProject();
+      connectSSE();
+    } catch (error) {
+      toast(t("toast.runResumeFailed", { message: error.message }), "bad");
+      if (button) button.disabled = false;
+    }
+  }
+
   async function stopRun() {
     if (!state.currentRunId) { toast(t("toast.noRunToStop"), "warn"); return; }
     const button = $("btn-stop");
@@ -779,6 +995,47 @@
     }
   }
 
+  function exportSnapshotJson() {
+    if (!state.detail || !state.detail.project) {
+      toast(t("toast.selectEngagement"), "warn");
+      return;
+    }
+    const payload = {
+      exported_at: new Date().toISOString(),
+      project: state.detail.project,
+      counts: state.detail.counts || {},
+      run: state.run,
+      coverage: state.coverage,
+      findings: state.findings,
+      assets: state.assets,
+      todos: state.todos,
+    };
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `aria-x-${state.detail.project.id || "snapshot"}.json`;
+      if (document.body && typeof document.body.appendChild === "function") {
+        document.body.appendChild(a);
+        if (typeof a.click === "function") a.click();
+        a.remove();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(t("toast.exportedJson"));
+    } catch { /* ignore in non-DOM test env */ }
+  }
+
+  function pulseHintDock() {
+    const dock = $("ax-hint-dock");
+    if (!dock) return;
+    dock.classList.remove("is-sent");
+    // Restart animation cleanly
+    void dock.offsetWidth;
+    dock.classList.add("is-sent");
+    window.setTimeout(() => dock.classList.remove("is-sent"), 520);
+  }
+
   async function submitHint(event) {
     event.preventDefault();
     if (!state.projectId) { toast(t("toast.selectEngagement"), "warn"); return; }
@@ -791,6 +1048,16 @@
       await api(`/api/projects/${encodeURIComponent(state.projectId)}/hints`,
         { method: "POST", body: { content } });
       input.value = "";
+      pulseHintDock();
+      // Only insert optimistic card when SSE is offline; when live, the real SSE hint event animates immediately without duplicating.
+      if (!state.sseConnected) {
+        appendDrawerSseItem({
+          id: `local-hint-${Date.now()}`,
+          type: "hint",
+          ts: new Date().toISOString(),
+          data: { message: content },
+        }, { animate: true });
+      }
       toast(t("toast.hintRecorded"));
       await refreshProject();
     } catch (error) {
@@ -798,6 +1065,36 @@
     } finally {
       button.disabled = false;
     }
+  }
+
+  // ------------------------------------------------ modals: create & AI
+
+  function openCreateModal() {
+    const modal = $("create-modal");
+    if (!modal) return;
+    modal.hidden = false;
+    const nameInput = $("new-name");
+    if (nameInput) nameInput.focus();
+  }
+
+  function closeCreateModal() {
+    const modal = $("create-modal");
+    if (modal) modal.hidden = true;
+  }
+
+  function applyCreatePreset(preset) {
+    if (preset === "local") {
+      $("new-name").value = "Local Web Lab";
+      $("new-targets").value = "127.0.0.1, localhost";
+      if ($("new-deny")) $("new-deny").value = "";
+      $("new-goal").value = "Identify and verify authentication, access control, and injection exposures on the local lab web application.";
+    } else if (preset === "ad") {
+      $("new-name").value = "AD & Web Lab";
+      $("new-targets").value = "10.10.0.0/28, *.lab.local";
+      if ($("new-deny")) $("new-deny").value = "10.10.0.1";
+      $("new-goal").value = "Map SMB/LDAP/Kerberos and authenticated web attack surfaces and verify privilege escalation paths.";
+    }
+    $("new-authorized").checked = true;
   }
 
   async function createProject(event) {
@@ -810,6 +1107,8 @@
     const name = $("new-name").value.trim();
     const goal = $("new-goal").value.trim();
     const targets = $("new-targets").value.split(",").map((item) => item.trim()).filter(Boolean);
+    const denyNode = $("new-deny");
+    const deny = denyNode ? denyNode.value.split(",").map((item) => item.trim()).filter(Boolean) : [];
     if (!name || !goal) { toast(t("toast.nameGoalRequired"), "warn"); return; }
     if (!targets.length) { toast(t("toast.targetRequired"), "warn"); $("new-targets").focus(); return; }
     try {
@@ -817,16 +1116,374 @@
         method: "POST",
         body: {
           name, goal,
-          scope: { authorized: true, targets, deny: [], allow_private: true, allow_loopback: true },
+          scope: { authorized: true, targets, deny, allow_private: true, allow_loopback: true },
         },
       });
       toast(t("toast.engagementCreated", { name: project.name }));
       $("create-form").reset();
       $("new-authorized").checked = true;
+      closeCreateModal();
       await loadProjects(project.id);
     } catch (error) {
       toast(t("toast.engagementCreateFailed", { message: error.message }), "bad");
     }
+  }
+
+  function renderAiModelChips(presetKey) {
+    const host = $("ai-model-chips");
+    if (!host) return;
+    const preset = AI_PRESETS[presetKey] || AI_PRESETS.deepseek;
+    const current = ($("ai-model") && $("ai-model").value.trim()) || "";
+    replace(host, (preset.models || []).map((m) => {
+      const chip = el("button", `ax-pill${current === m ? " is-active" : ""}`, m);
+      chip.type = "button";
+      chip.addEventListener("click", () => {
+        if ($("ai-model")) $("ai-model").value = m;
+        renderAiModelChips(presetKey);
+      });
+      return chip;
+    }));
+  }
+
+  function inferAiPresetKey(llm) {
+    const prov = String((llm && llm.provider) || "").toLowerCase();
+    const url = String((llm && llm.base_url) || "").toLowerCase();
+    if (prov === "anthropic") return "anthropic";
+    if (prov === "ollama") return "ollama";
+    if (prov === "mock" || prov === "scenario") return "mock";
+    if (url.includes("bigmodel.cn")) return "glm";
+    if (url.includes("minimax")) return "minimax";
+    if (url.includes("moonshot")) return "kimi";
+    if (url.includes("aliyuncs")) return "qwen";
+    if (url.includes("openai.com")) return "openai";
+    return "deepseek";
+  }
+
+  function highlightAiPreset(presetKey) {
+    for (const btn of document.querySelectorAll("[data-ai-preset]")) {
+      btn.classList.toggle("is-active", btn.getAttribute("data-ai-preset") === presetKey);
+    }
+    renderAiModelChips(presetKey);
+  }
+
+  function populateAiFormFromConfig() {
+    const llm = (state.config && state.config.llm) || {};
+    const key = inferAiPresetKey(llm);
+    if ($("ai-provider")) $("ai-provider").value = llm.provider || "openai";
+    if ($("ai-model")) $("ai-model").value = llm.model || "deepseek-flash";
+    if ($("ai-base-url")) $("ai-base-url").value = llm.base_url || (key === "deepseek" ? "https://api.deepseek.com" : "");
+    if ($("ai-api-key")) {
+      $("ai-api-key").value = "";
+      $("ai-api-key").type = "password";
+    }
+    if ($("ai-key-toggle")) $("ai-key-toggle").textContent = t("ai.showKey");
+    const roles = llm.role_models || {};
+    if ($("ai-planner-model")) $("ai-planner-model").value = roles.planner || "";
+    if ($("ai-worker-model")) $("ai-worker-model").value = roles.worker || "";
+    highlightAiPreset(key);
+    updateAiBadgeFromConfig();
+  }
+
+  function openAiModal() {
+    const modal = $("ai-modal");
+    if (!modal) return;
+    populateAiFormFromConfig();
+    modal.hidden = false;
+    const keyInput = $("ai-api-key");
+    if (keyInput) keyInput.focus();
+  }
+
+  function closeAiModal() {
+    const modal = $("ai-modal");
+    if (modal) modal.hidden = true;
+  }
+
+  function applyAiPreset(key) {
+    const preset = AI_PRESETS[key];
+    if (!preset) return;
+    if ($("ai-provider")) $("ai-provider").value = preset.provider;
+    if ($("ai-model")) $("ai-model").value = preset.model;
+    if ($("ai-base-url")) $("ai-base-url").value = preset.base_url;
+    highlightAiPreset(key);
+  }
+
+  function parseAiSnippet(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return null;
+    const result = {};
+    if (text.startsWith("{")) {
+      try {
+        const obj = JSON.parse(text);
+        const src = (obj && typeof obj.llm === "object") ? obj.llm : obj;
+        if (src && typeof src === "object") {
+          for (const key of ["provider", "model", "base_url", "api_key"]) {
+            if (typeof src[key] === "string" && src[key].trim()) result[key] = src[key].trim();
+          }
+          if (src.role_models && typeof src.role_models === "object") {
+            if (src.role_models.planner) result.planner = String(src.role_models.planner);
+            if (src.role_models.worker) result.worker = String(src.role_models.worker);
+          }
+        }
+      } catch { /* fall through to TOML/.env parser */ }
+    }
+    const kvRe = /^\s*([a-zA-Z0-9_]+)\s*=\s*["']([^"']*)["']/gm;
+    let match;
+    while ((match = kvRe.exec(text)) !== null) {
+      const k = match[1].toLowerCase();
+      const v = match[2].trim();
+      if (!v) continue;
+      if (["provider", "model", "base_url", "api_key", "planner", "worker"].includes(k)) {
+        result[k] = v;
+      }
+    }
+    const envRe = /^\s*(?:export\s+)?(DEEPSEEK_API_KEY|ZHIPU_API_KEY|GLM_API_KEY|MINIMAX_API_KEY|MOONSHOT_API_KEY|DASHSCOPE_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|ARIA_X_API_KEY|ARIA_X_BASE_URL|ARIA_X_MODEL|ARIA_X_PROVIDER)\s*=\s*["']?([^\s"']+)["']?/gm;
+    while ((match = envRe.exec(text)) !== null) {
+      const envKey = match[1];
+      const val = match[2].trim();
+      if (!val) continue;
+      if (envKey.endsWith("_API_KEY") && !result.api_key) {
+        result.api_key = val;
+        if (envKey === "DEEPSEEK_API_KEY" && !result.base_url) {
+          result.provider = result.provider || "openai";
+          result.base_url = "https://api.deepseek.com";
+        } else if ((envKey === "ZHIPU_API_KEY" || envKey === "GLM_API_KEY") && !result.base_url) {
+          result.provider = result.provider || "openai";
+          result.base_url = "https://open.bigmodel.cn/api/paas/v4";
+        } else if (envKey === "MINIMAX_API_KEY" && !result.base_url) {
+          result.provider = result.provider || "openai";
+          result.base_url = "https://api.minimax.cn/v1";
+        } else if (envKey === "MOONSHOT_API_KEY" && !result.base_url) {
+          result.provider = result.provider || "openai";
+          result.base_url = "https://api.moonshot.cn/v1";
+        } else if (envKey === "DASHSCOPE_API_KEY" && !result.base_url) {
+          result.provider = result.provider || "openai";
+          result.base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+        } else if (envKey === "ANTHROPIC_API_KEY" && !result.provider) {
+          result.provider = "anthropic";
+        }
+      } else if (envKey === "ARIA_X_BASE_URL" && !result.base_url) {
+        result.base_url = val;
+      } else if (envKey === "ARIA_X_MODEL" && !result.model) {
+        result.model = val;
+      } else if (envKey === "ARIA_X_PROVIDER" && !result.provider) {
+        result.provider = val;
+      }
+    }
+    return Object.keys(result).length ? result : null;
+  }
+
+  function buildLlmToml() {
+    const provider = ($("ai-provider") && $("ai-provider").value) || "openai";
+    const model = ($("ai-model") && $("ai-model").value.trim()) || "deepseek-flash";
+    const baseUrl = ($("ai-base-url") && $("ai-base-url").value.trim()) || "";
+    const planner = ($("ai-planner-model") && $("ai-planner-model").value.trim()) || "";
+    const worker = ($("ai-worker-model") && $("ai-worker-model").value.trim()) || "";
+    const lines = [
+      "[llm]",
+      `provider = "${provider}"`,
+      `model = "${model}"`,
+    ];
+    if (baseUrl) lines.push(`base_url = "${baseUrl}"`);
+    if (planner || worker) {
+      lines.push("", "[llm.role_models]");
+      if (planner) lines.push(`planner = "${planner}"`);
+      if (worker) lines.push(`worker = "${worker}"`);
+    }
+    return lines.join("\n");
+  }
+
+  async function submitAiConfig(event) {
+    if (event) event.preventDefault();
+    const provider = $("ai-provider").value;
+    const model = $("ai-model").value.trim();
+    const base_url = $("ai-base-url").value.trim();
+    const api_key = $("ai-api-key").value.trim();
+    const planner = $("ai-planner-model").value.trim();
+    const worker = $("ai-worker-model").value.trim();
+    const existingRoles = (state.config && state.config.llm && state.config.llm.role_models) || {};
+    const role_models = Object.assign({}, existingRoles);
+    if (planner) role_models.planner = planner;
+    else delete role_models.planner;
+    if (worker) role_models.worker = worker;
+    else delete role_models.worker;
+    const body = { provider, model, base_url, role_models };
+    if (api_key) body.api_key = api_key;
+    const btn = $("ai-apply-btn");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api("/api/config/llm", { method: "POST", body });
+      if (!state.config) state.config = {};
+      if (res && res.llm) state.config.llm = res.llm;
+      if (res && typeof res.api_key_configured === "boolean") {
+        state.config.api_key_configured = res.api_key_configured;
+      }
+      $("ai-api-key").value = "";
+      updateAiBadgeFromConfig();
+      renderSettings();
+      toast(t("toast.llmSaved", {
+        provider: (res && res.llm && res.llm.provider) || provider,
+        model: (res && res.llm && res.llm.model) || model,
+      }));
+      closeAiModal();
+    } catch (error) {
+      toast(t("toast.llmSaveFailed", { message: error.message }), "bad");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // ------------------------------------------------ coverage & attack chains
+
+  async function ensureCoverage() {
+    const projectId = state.projectId;
+    const reqSeq = ++state.coverageSeq;
+    const isCurrent = () => reqSeq === state.coverageSeq && projectId === state.projectId;
+    if (!projectId) return false;
+    try {
+      const cov = await api(`/api/projects/${encodeURIComponent(projectId)}/coverage`);
+      if (!isCurrent()) return false;
+      state.coverage = cov;
+      return true;
+    } catch (error) {
+      if (!isCurrent()) return false;
+      if (error.status !== 401 && error.status !== 404) {
+        toast(t("toast.coverageUnavailable", { message: error.message }), "bad");
+      }
+      return false;
+    }
+  }
+
+  function jumpToGraphNode(nodeId) {
+    if (!nodeId) return;
+    state.selectedNodeId = nodeId;
+    setTab("graph");
+    if (state.graph) {
+      renderGraph();
+      selectNode(nodeId);
+    } else {
+      ensureGraph().then((ok) => {
+        if (ok) {
+          renderGraph();
+          selectNode(nodeId);
+        }
+      }).catch(() => {});
+    }
+  }
+
+  function renderCoverage() {
+    const cov = state.coverage;
+    const ringFill = $("cov-ring-fill");
+    const ringPct = $("cov-ring-pct");
+    const summary = $("cov-summary");
+    const badge = $("tab-coverage-pct");
+    const chainsList = $("cov-chains-list");
+    const chainsEmpty = $("cov-chains-empty");
+    const assetsList = $("cov-assets-list");
+    const assetsEmpty = $("cov-assets-empty");
+
+    const rawPct = cov
+      ? (typeof cov.coverage_ratio === "number"
+        ? Math.round(cov.coverage_ratio * 100)
+        : (typeof cov.coverage_pct === "number" ? cov.coverage_pct : 0))
+      : 0;
+    const pct = Math.max(0, Math.min(100, rawPct));
+    const total = (cov && cov.total_assets) || 0;
+    const probed = (cov && cov.probed_count) || 0;
+    const unprobed = (cov && cov.unprobed_count) || 0;
+
+    if (ringFill) {
+      const circumference = 251.33;
+      ringFill.setAttribute("stroke-dashoffset", (circumference * (1 - pct / 100)).toFixed(2));
+    }
+    if (ringPct) ringPct.textContent = `${pct}%`;
+    if (summary) summary.textContent = t("coverage.summary", { probed, unprobed, total });
+    if (badge) {
+      badge.hidden = total === 0;
+      badge.textContent = `${pct}%`;
+    }
+
+    const filterAll = $("cov-filter-all");
+    const filterUnprobed = $("cov-filter-unprobed");
+    const filterProbed = $("cov-filter-probed");
+    if (filterAll) {
+      filterAll.textContent = t("coverage.filterAll", { count: total });
+      filterAll.classList.toggle("is-active", state.coverageFilter === "all");
+    }
+    if (filterUnprobed) {
+      filterUnprobed.textContent = t("coverage.filterUnprobed", { count: unprobed });
+      filterUnprobed.classList.toggle("is-active", state.coverageFilter === "unprobed");
+    }
+    if (filterProbed) {
+      filterProbed.textContent = t("coverage.filterProbed", { count: probed });
+      filterProbed.classList.toggle("is-active", state.coverageFilter === "probed");
+    }
+
+    const chains = (cov && (Array.isArray(cov.chains) ? cov.chains : (Array.isArray(cov.attack_chains) ? cov.attack_chains : []))) || [];
+    if (chainsList) {
+      replace(chainsList, chains.map((chain, chainIdx) => {
+        const card = el("div", "chain-card");
+        const head = el("div", "chain-head");
+        const steps = Array.isArray(chain.steps) ? chain.steps : [];
+        let maxSev = chain.max_severity || "";
+        if (!maxSev) {
+          let bestRank = 99;
+          for (const st of steps) {
+            const sKey = severityClass(st.severity || "");
+            if (st.severity && (SEVERITY_ORDER[sKey] ?? 99) < bestRank) {
+              bestRank = SEVERITY_ORDER[sKey];
+              maxSev = sKey;
+            }
+          }
+        }
+        const sev = severityClass(maxSev || "info");
+        head.appendChild(el("span", `sev sev-${sev}`, labelSeverity(sev)));
+        head.appendChild(el("span", "chain-title", chain.title || `#${chain.index || (chainIdx + 1)}`));
+        head.appendChild(el("span", "chip idle", t("coverage.chainHopCount", { count: steps.length })));
+        card.appendChild(head);
+
+        const stepsRow = el("div", "chain-steps");
+        steps.forEach((step, idx) => {
+          if (idx > 0) stepsRow.appendChild(el("span", "chain-arrow", "→"));
+          const label = step.label || step.title || step.id || "step";
+          const prefix = step.step_type === "asset" ? "" : `[${labelNodeKind(step.kind || "finding")}] `;
+          const btn = el("button", "chain-step-btn", `${prefix}${label}`);
+          btn.type = "button";
+          btn.title = t("coverage.jumpGraph");
+          const targetNodeId = step.node_id || step.id;
+          btn.addEventListener("click", () => jumpToGraphNode(targetNodeId));
+          stepsRow.appendChild(btn);
+        });
+        card.appendChild(stepsRow);
+        return card;
+      }));
+    }
+    if (chainsEmpty) chainsEmpty.hidden = chains.length > 0;
+
+    const items = (cov && Array.isArray(cov.assets)) ? cov.assets : [];
+    const filteredAssets = items.filter((item) => {
+      if (state.coverageFilter === "probed") return Boolean(item.probed);
+      if (state.coverageFilter === "unprobed") return !item.probed;
+      return true;
+    });
+    if (assetsList) {
+      replace(assetsList, filteredAssets.map((item) => {
+        const row = el("div", "cov-asset-row");
+        const left = el("div", null);
+        left.style.display = "flex";
+        left.style.alignItems = "center";
+        left.style.gap = "8px";
+        left.appendChild(el("span", "chip idle", labelAssetKind(item.kind || "artifact")));
+        left.appendChild(el("span", "cov-asset-val", item.value || "—"));
+        row.appendChild(left);
+        row.appendChild(el(
+          "span",
+          `chip ${item.probed ? "ok" : "warn"}`,
+          item.probed ? t("coverage.statusProbed") : t("coverage.statusUnprobed")
+        ));
+        return row;
+      }));
+    }
+    if (assetsEmpty) assetsEmpty.hidden = filteredAssets.length > 0;
   }
 
   // ---------------------------------------------------------------- findings
@@ -919,6 +1576,10 @@
       block.appendChild(el("pre", "code-block", JSON.stringify(meta, null, 2)));
       children.push(block);
     }
+    const jump = el("button", "btn ghost small", t("coverage.jumpGraph"));
+    jump.type = "button";
+    jump.addEventListener("click", () => jumpToGraphNode(node.id));
+    children.push(jump);
     children.push(el("p", "detail-meta", t("findings.detailMeta", { id: node.id, created: fmtDateTime(node.created_at) })));
     replace(pane, children);
   }
@@ -977,7 +1638,10 @@
     $("todos-empty").hidden = todos.length > 0;
   }
 
-  // ------------------------------------------------------------------- graph
+  // ------------------------------------------------- enlarged-font SVG graph
+
+  const CARD_W = 294;
+  const CARD_H = 106;
 
   function resetGraphView() {
     state.graphSeq += 1;
@@ -987,6 +1651,7 @@
     }
     state.graph = null;
     state.selectedNodeId = "";
+    state.graphViewport = { scale: 1, tx: 0, ty: 0, baseWidth: 1180, baseHeight: 680 };
     renderGraph();
   }
 
@@ -1023,144 +1688,275 @@
     return 4;
   }
 
-  function layoutLayered(nodes, width) {
-    // Deterministic lane layout: goal on top, then intents, facts and findings.
-    // Nodes within one lane are spread evenly (the only "spring" is horizontal
-    // spacing inside a lane), so the same graph always renders identically and
-    // no cross-layer attraction can collapse the hierarchy.
+  function layoutLayeredCards(nodes) {
     const groups = GRAPH_LAYERS.map(() => []);
     for (const node of nodes) groups[graphLayerFor(node.kind)].push(node);
     const positions = new Map();
     const layerLabels = [];
-    // Gutter on both sides fits a 30-character centred label without
-    // colliding with the lane captions or the canvas edge.
-    const left = 200;
-    const right = width - 120;
-    const perRow = Math.max(2, Math.min(8, Math.floor((right - left) / 118)));
-    const rowHeight = 82;
-    const bandPadding = 24;
-    const bandGap = 26;
-    let y = 24;
-    for (let index = 0; index < groups.length; index += 1) {
-      const items = groups[index];
+    const leftPad = 128;
+    const colGap = 28;
+    const rowGap = 26;
+    const bandGap = 38;
+    const maxPerRow = 3;
+    const contentWidth = leftPad + maxPerRow * CARD_W + (maxPerRow - 1) * colGap + 48;
+    let y = 26;
+    for (let idx = 0; idx < groups.length; idx += 1) {
+      const items = groups[idx];
       if (!items.length) continue;
-      const rows = Math.ceil(items.length / perRow);
+      const rows = Math.ceil(items.length / maxPerRow);
       const bandTop = y;
-      const bandHeight = rows * rowHeight + bandPadding;
-      layerLabels.push({ label: labelGraphLayer(GRAPH_LAYERS[index].key), y: bandTop + bandHeight / 2, top: bandTop });
-      for (let row = 0; row < rows; row += 1) {
-        const rowItems = items.slice(row * perRow, (row + 1) * perRow);
-        const spacing = rowItems.length > 1 ? (right - left) / (rowItems.length - 1) : 0;
-        rowItems.forEach((node, column) => {
-          const x = rowItems.length === 1 ? (left + right) / 2 : left + column * spacing;
-          positions.set(node.id, {
-            x,
-            y: bandTop + 36 + row * rowHeight,
-            labelAbove: node.kind === "goal" || (row + column) % 2 === 1,
-          });
+      const bandHeight = rows * CARD_H + (rows - 1) * rowGap + 24;
+      layerLabels.push({
+        label: labelGraphLayer(GRAPH_LAYERS[idx].key),
+        y: bandTop + bandHeight / 2,
+        top: bandTop - 10,
+      });
+      for (let r = 0; r < rows; r += 1) {
+        const rowItems = items.slice(r * maxPerRow, (r + 1) * maxPerRow);
+        const totalRowW = rowItems.length * CARD_W + (rowItems.length - 1) * colGap;
+        const startX = leftPad + Math.max(0, (contentWidth - leftPad - 48 - totalRowW) / 2);
+        rowItems.forEach((node, c) => {
+          const x = startX + c * (CARD_W + colGap);
+          const cy = bandTop + 12 + r * (CARD_H + rowGap);
+          positions.set(node.id, { x, y: cy, cx: x + CARD_W / 2, cy: cy + CARD_H / 2 });
         });
       }
       y = bandTop + bandHeight + bandGap;
     }
-    return { positions, layerLabels, height: Math.max(560, Math.round(y + 8)) };
+    return {
+      positions,
+      layerLabels,
+      width: Math.max(1060, Math.round(contentWidth)),
+      height: Math.max(540, Math.round(y + 18)),
+    };
+  }
+
+  function wrapCardTitle(text, maxCharsPerLine = 22, maxLines = 2) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [""];
+    const lines = [];
+    let remaining = clean;
+    while (remaining.length > 0 && lines.length < maxLines) {
+      // CJK characters count roughly 1.7x Latin width
+      let weight = 0;
+      let cut = 0;
+      for (let i = 0; i < remaining.length; i += 1) {
+        const code = remaining.charCodeAt(i);
+        weight += code > 255 ? 1.75 : 1;
+        if (weight > maxCharsPerLine) break;
+        cut = i + 1;
+      }
+      if (cut >= remaining.length) {
+        lines.push(remaining);
+        remaining = "";
+        break;
+      }
+      if (lines.length === maxLines - 1) {
+        const slice = remaining.slice(0, Math.max(1, cut - 1)).trimEnd();
+        lines.push(`${slice}…`);
+        remaining = "";
+        break;
+      }
+      // Prefer breaking on space for Latin text
+      let breakAt = cut;
+      const lastSpace = remaining.slice(0, cut + 1).lastIndexOf(" ");
+      if (lastSpace > Math.floor(cut * 0.55)) breakAt = lastSpace;
+      lines.push(remaining.slice(0, breakAt).trimEnd());
+      remaining = remaining.slice(breakAt).trimStart();
+    }
+    return lines;
+  }
+
+  function applyGraphTransform() {
+    const viewportGroup = $("graph-viewport-group");
+    const vp = state.graphViewport;
+    if (viewportGroup) {
+      viewportGroup.setAttribute("transform", `translate(${vp.tx.toFixed(1)} ${vp.ty.toFixed(1)}) scale(${vp.scale.toFixed(3)})`);
+    }
+    const pctEl = $("graph-zoom-pct");
+    if (pctEl) pctEl.textContent = `${Math.round(vp.scale * 100)}%`;
+  }
+
+  function zoomGraph(factor, pivotSvgX, pivotSvgY) {
+    const vp = state.graphViewport;
+    const prev = vp.scale;
+    const next = Math.max(0.45, Math.min(2.4, prev * factor));
+    if (Math.abs(next - prev) < 0.001) return;
+    const px = pivotSvgX !== undefined ? pivotSvgX : vp.baseWidth / 2;
+    const py = pivotSvgY !== undefined ? pivotSvgY : vp.baseHeight / 2;
+    const ratio = next / prev;
+    vp.tx = px - (px - vp.tx) * ratio;
+    vp.ty = py - (py - vp.ty) * ratio;
+    vp.scale = next;
+    applyGraphTransform();
+  }
+
+  function fitGraph() {
+    state.graphViewport.scale = 1;
+    state.graphViewport.tx = 0;
+    state.graphViewport.ty = 0;
+    applyGraphTransform();
   }
 
   function renderGraph() {
     const svg = $("graph-svg");
     const empty = $("graph-empty");
     const graph = state.graph;
-    const nodes = (graph && Array.isArray(graph.nodes)) ? graph.nodes : [];
-    const edges = (graph && Array.isArray(graph.edges)) ? graph.edges : [];
+    const allNodes = (graph && Array.isArray(graph.nodes)) ? graph.nodes : [];
+    const allEdges = (graph && Array.isArray(graph.edges)) ? graph.edges : [];
     const assets = (graph && Array.isArray(graph.assets)) ? graph.assets : [];
+
     $("graph-count").textContent = t("graph.counts", {
-      nodes: nodes.length,
-      edges: edges.length,
+      nodes: allNodes.length,
+      edges: allEdges.length,
       assets: assets.length,
     });
-    if (!nodes.length) {
-      // SVGElement does not reflect the HTMLElement .hidden IDL property, so
-      // toggle the attribute explicitly (otherwise the graph stays display:none).
+
+    if (!allNodes.length) {
       svg.setAttribute("hidden", "");
       empty.hidden = false;
       replace($("graph-detail"), [el("p", "muted", t("graph.selectPrompt"))]);
+      renderGraphLegend([]);
       return;
     }
-    empty.hidden = true;
+
+    const q = state.graphSearch.trim().toLowerCase();
+    const visibleNodes = allNodes.filter((n) => {
+      const k = KIND_STYLE[n.kind] ? n.kind : "note";
+      if (state.graphHiddenKinds.has(k)) return false;
+      if (q) {
+        const hay = `${n.kind || ""} ${n.title || ""} ${n.body || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    empty.hidden = visibleNodes.length > 0;
+    if (!visibleNodes.length) {
+      svg.setAttribute("hidden", "");
+      renderGraphLegend(allNodes);
+      return;
+    }
     svg.removeAttribute("hidden");
-    const width = 960;
-    const layout = layoutLayered(nodes, width);
+
+    const layout = layoutLayeredCards(visibleNodes);
     const positions = layout.positions;
-    svg.setAttribute("viewBox", `0 0 ${width} ${layout.height}`);
+    state.graphViewport.baseWidth = layout.width;
+    state.graphViewport.baseHeight = layout.height;
+    svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+
     const defs = svgEl("defs");
     const marker = svgEl("marker", {
-      id: "aria-x-arrow", markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: "auto",
+      id: "aria-x-arrow", markerWidth: 9, markerHeight: 9, refX: 8, refY: 4.5, orient: "auto",
     });
-    marker.appendChild(svgEl("path", { d: "M0,0 L8,4 L0,8 z", fill: "#4a6b88" }));
-    defs.appendChild(marker);
+    marker.appendChild(svgEl("path", { d: "M0,1 L8,4.5 L0,8 z", fill: "var(--d-edge)" }));
+    const activeMarker = svgEl("marker", {
+      id: "aria-x-arrow-active", markerWidth: 9, markerHeight: 9, refX: 8, refY: 4.5, orient: "auto",
+    });
+    activeMarker.appendChild(svgEl("path", { d: "M0,1 L8,4.5 L0,8 z", fill: "var(--gn-edge-active)" }));
+    defs.append(marker, activeMarker);
+
+    const viewport = svgEl("g", { id: "graph-viewport-group" });
     const layerLayer = svgEl("g", { "aria-hidden": "true" });
     for (const layer of layout.layerLabels) {
       layerLayer.appendChild(svgEl("line", {
-        x1: 96, y1: layer.top.toFixed(1), x2: width - 24, y2: layer.top.toFixed(1),
+        x1: 112, y1: layer.top.toFixed(1), x2: layout.width - 24, y2: layer.top.toFixed(1),
         class: "layer-rule",
       }));
-      const layerLabel = svgEl("text", { x: 22, y: layer.y.toFixed(1), class: "layer-label" });
+      const layerLabel = svgEl("text", { x: 20, y: layer.y.toFixed(1), class: "layer-label" });
       layerLabel.textContent = layer.label;
       layerLayer.appendChild(layerLabel);
     }
+
     const edgeLayer = svgEl("g", { "aria-hidden": "true" });
     const nodeLayer = svgEl("g", {});
-    const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    for (const edge of edges) {
+    const nodeById = new Map(visibleNodes.map((node) => [node.id, node]));
+
+    for (const edge of allEdges) {
       const a = positions.get(edge.src_id);
       const b = positions.get(edge.dst_id);
       if (!a || !b) continue;
-      const source = nodeById.get(edge.src_id) || {};
-      const target = nodeById.get(edge.dst_id) || {};
-      const sourceRadius = (KIND_STYLE[source.kind] || KIND_STYLE.note).radius;
-      const targetRadius = (KIND_STYLE[target.kind] || KIND_STYLE.note).radius;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const distance = Math.max(1, Math.hypot(dx, dy));
-      const ux = dx / distance;
-      const uy = dy / distance;
-      const line = svgEl("line", {
-        x1: (a.x + ux * (sourceRadius + 3)).toFixed(1),
-        y1: (a.y + uy * (sourceRadius + 3)).toFixed(1),
-        x2: (b.x - ux * (targetRadius + 7)).toFixed(1),
-        y2: (b.y - uy * (targetRadius + 7)).toFixed(1),
-        class: "edge", "marker-end": "url(#aria-x-arrow)",
+      const sx = a.cx;
+      const sy = a.y + CARD_H;
+      const tx = b.cx;
+      const ty = b.y;
+      const midY = (sy + ty) / 2;
+      const d = Math.abs(a.y - b.y) < 10
+        ? `M ${a.x + CARD_W} ${a.cy} L ${b.x} ${b.cy}`
+        : `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${sx.toFixed(1)} ${midY.toFixed(1)}, ${tx.toFixed(1)} ${midY.toFixed(1)}, ${tx.toFixed(1)} ${(ty - 4).toFixed(1)}`;
+      const path = svgEl("path", {
+        d,
+        class: "edge",
+        "data-src": edge.src_id,
+        "data-dst": edge.dst_id,
+        "marker-end": "url(#aria-x-arrow)",
       });
       const title = svgEl("title");
       title.textContent = `${edge.rel || "edge"}: ${(nodeById.get(edge.src_id) || {}).title || edge.src_id} → ${(nodeById.get(edge.dst_id) || {}).title || edge.dst_id}`;
-      line.appendChild(title);
-      edgeLayer.appendChild(line);
+      path.appendChild(title);
+      edgeLayer.appendChild(path);
     }
-    for (const node of nodes) {
+
+    for (const node of visibleNodes) {
       const pos = positions.get(node.id);
-      const style = KIND_STYLE[node.kind] || KIND_STYLE.note;
+      const normKind = KIND_STYLE[node.kind] ? node.kind : "note";
+      const meta = node.meta || {};
+      const headerText = meta.severity
+        ? `${labelNodeKind(normKind).toUpperCase()} · ${labelSeverity(meta.severity).toUpperCase()}`
+        : labelNodeKind(normKind).toUpperCase();
+
       const group = svgEl("g", {
-        class: `node-group node-${KIND_STYLE[node.kind] ? node.kind : "note"}${node.id === state.selectedNodeId ? " node-selected" : ""}`,
-        tabindex: "0", role: "button",
+        class: `node-group node-${normKind}${node.id === state.selectedNodeId ? " node-selected" : ""}`,
+        tabindex: "0",
+        role: "button",
         "aria-label": `${node.kind}: ${node.title || "(untitled)"} [${node.status || "open"}]`,
         "data-id": node.id,
       });
-      group.appendChild(svgEl("circle", { class: "node-halo", cx: pos.x, cy: pos.y, r: style.radius + 8 }));
-      group.appendChild(svgEl("circle", { class: "node-ring", cx: pos.x, cy: pos.y, r: style.radius + 3.5 }));
-      group.appendChild(svgEl("circle", { class: "node-circle", cx: pos.x, cy: pos.y, r: style.radius }));
-      if (style.label) {
-        const label = svgEl("text", {
-          x: pos.x,
-          y: pos.labelAbove ? pos.y - style.radius - 8 : pos.y + style.radius + 14,
-          class: "node-label", "text-anchor": "middle",
+
+      group.appendChild(svgEl("rect", {
+        class: "node-card-bg",
+        x: pos.x.toFixed(1),
+        y: pos.y.toFixed(1),
+        width: CARD_W,
+        height: CARD_H,
+      }));
+
+      const head = svgEl("text", {
+        class: "node-kind-header",
+        x: (pos.x + 14).toFixed(1),
+        y: (pos.y + 26).toFixed(1),
+      });
+      head.textContent = headerText;
+      group.appendChild(head);
+
+      const statusTag = svgEl("text", {
+        class: "node-status-tag",
+        x: (pos.x + CARD_W - 14).toFixed(1),
+        y: (pos.y + 25).toFixed(1),
+        "text-anchor": "end",
+      });
+      statusTag.textContent = labelStatus(node.status || "open");
+      group.appendChild(statusTag);
+
+      const wrapped = wrapCardTitle(node.title || t("graph.untitledNode"), 22, 2);
+      wrapped.forEach((line, idx) => {
+        const txt = svgEl("text", {
+          class: "node-label",
+          x: (pos.x + 14).toFixed(1),
+          y: (pos.y + 56 + idx * 24).toFixed(1),
         });
-        const text = String(node.title || node.kind || "");
-        label.textContent = text.length > 30 ? `${text.slice(0, 29)}…` : text;
-        group.appendChild(label);
-      }
+        txt.textContent = line;
+        group.appendChild(txt);
+      });
+
       const title = svgEl("title");
       title.textContent = `${node.kind}: ${node.title || ""}\n${node.status || "open"}`;
       group.appendChild(title);
-      group.addEventListener("click", () => selectNode(node.id));
+
+      group.addEventListener("click", (ev) => {
+        if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+        selectNode(node.id);
+      });
       group.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -1169,9 +1965,16 @@
       });
       nodeLayer.appendChild(group);
     }
-    svg.replaceChildren(defs, layerLayer, edgeLayer, nodeLayer);
-    renderGraphLegend(nodes);
-    const selected = nodes.find((node) => node.id === state.selectedNodeId);
+
+    viewport.append(layerLayer, edgeLayer, nodeLayer);
+    svg.replaceChildren(defs, viewport);
+    applyGraphTransform();
+    renderGraphLegend(allNodes);
+
+    if (state.selectedNodeId) {
+      applyNodeLineageHighlight(state.selectedNodeId);
+    }
+    const selected = allNodes.find((node) => node.id === state.selectedNodeId);
     renderNodeDetail(selected || null, graph);
   }
 
@@ -1179,19 +1982,49 @@
     const present = new Set(nodes.map((node) => (KIND_STYLE[node.kind] ? node.kind : "note")));
     const order = ["goal", "intent", "fact", "finding", "hint", "guide", "note"];
     replace($("graph-legend"), order.filter((kind) => present.has(kind)).map((kind) => {
-      const item = el("span", "legend-item");
+      const muted = state.graphHiddenKinds.has(kind);
+      const item = el("button", `legend-item${muted ? " is-muted" : ""}`);
+      item.type = "button";
       const swatch = el("span", "legend-swatch");
       swatch.style.background = KIND_STYLE[kind].color;
       item.append(swatch, el("span", null, labelNodeKind(kind)));
+      item.addEventListener("click", () => {
+        if (state.graphHiddenKinds.has(kind)) state.graphHiddenKinds.delete(kind);
+        else state.graphHiddenKinds.add(kind);
+        renderGraph();
+      });
       return item;
     }));
   }
 
+  function applyNodeLineageHighlight(nodeId) {
+    const edges = (state.graph && state.graph.edges) || [];
+    const related = new Set();
+    if (nodeId) {
+      related.add(nodeId);
+      for (const e of edges) {
+        if (e.src_id === nodeId) related.add(e.dst_id);
+        if (e.dst_id === nodeId) related.add(e.src_id);
+      }
+    }
+    for (const group of document.querySelectorAll("#graph-svg .node-group")) {
+      const id = group.getAttribute("data-id");
+      group.classList.toggle("node-selected", Boolean(nodeId && id === nodeId));
+      group.classList.toggle("is-dim", Boolean(nodeId && !related.has(id)));
+    }
+    for (const edge of document.querySelectorAll("#graph-svg .edge")) {
+      const src = edge.getAttribute("data-src");
+      const dst = edge.getAttribute("data-dst");
+      const hit = Boolean(nodeId && (src === nodeId || dst === nodeId));
+      edge.classList.toggle("is-highlight", hit);
+      edge.classList.toggle("is-dim", Boolean(nodeId && !hit));
+      edge.setAttribute("marker-end", hit ? "url(#aria-x-arrow-active)" : "url(#aria-x-arrow)");
+    }
+  }
+
   function selectNode(nodeId) {
     state.selectedNodeId = nodeId;
-    for (const group of document.querySelectorAll("#graph-svg .node-group")) {
-      group.classList.toggle("node-selected", group.getAttribute("data-id") === nodeId);
-    }
+    applyNodeLineageHighlight(nodeId);
     const nodes = (state.graph && state.graph.nodes) || [];
     const node = nodes.find((item) => item.id === nodeId) || null;
     renderNodeDetail(node, state.graph);
@@ -1250,7 +2083,66 @@
     replace(pane, children);
   }
 
-  // ---------------------------------------------------------------- timeline
+  function wireGraphInteractions() {
+    const canvas = $("graph-canvas");
+    const svg = $("graph-svg");
+    if (!canvas || !svg) return;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let startTx = 0;
+    let startTy = 0;
+
+    canvas.addEventListener("wheel", (event) => {
+      if (!state.graph || !state.graph.nodes || !state.graph.nodes.length) return;
+      event.preventDefault();
+      let pivotX = state.graphViewport.baseWidth / 2;
+      let pivotY = state.graphViewport.baseHeight / 2;
+      if (typeof svg.getBoundingClientRect === "function") {
+        const rect = svg.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          pivotX = ((event.clientX - rect.left) / rect.width) * state.graphViewport.baseWidth;
+          pivotY = ((event.clientY - rect.top) / rect.height) * state.graphViewport.baseHeight;
+        }
+      }
+      const factor = event.deltaY < 0 ? 1.12 : 0.89;
+      zoomGraph(factor, pivotX, pivotY);
+    }, { passive: false });
+
+    canvas.addEventListener("dblclick", () => {
+      if (!state.graph || !state.graph.nodes || !state.graph.nodes.length) return;
+      zoomGraph(1.25);
+    });
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      if (event.target && typeof event.target.closest === "function" && event.target.closest(".node-group")) return;
+      dragging = true;
+      startX = event.clientX;
+      startY = event.clientY;
+      startTx = state.graphViewport.tx;
+      startTy = state.graphViewport.ty;
+      canvas.classList.add("is-panning");
+    });
+
+    window.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const rect = typeof svg.getBoundingClientRect === "function" ? svg.getBoundingClientRect() : { width: 1, height: 1 };
+      const scaleX = rect.width > 0 ? state.graphViewport.baseWidth / rect.width : 1;
+      const scaleY = rect.height > 0 ? state.graphViewport.baseHeight / rect.height : 1;
+      state.graphViewport.tx = startTx + (event.clientX - startX) * scaleX;
+      state.graphViewport.ty = startTy + (event.clientY - startY) * scaleY;
+      applyGraphTransform();
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (!dragging) return;
+      dragging = false;
+      canvas.classList.remove("is-panning");
+    });
+  }
+
+  // ------------------------------------------------ timeline + drawer SSE
 
   function passesTimelineFilters(item) {
     if (state.timelineType && item.type !== state.timelineType) return false;
@@ -1260,9 +2152,27 @@
     return haystack.includes(query);
   }
 
+  function passesDrawerSseFilter(item) {
+    const f = state.drawerSseFilter;
+    if (f === "all") return true;
+    const type = String(item.type || "").toLowerCase();
+    if (f === "findings") return type.includes("finding") || type.includes("loot") || type.includes("approval") || type === "hint";
+    if (f === "tools") return type.includes("tool") || type.includes("task") || type.includes("asset") || type.includes("run.");
+    return true;
+  }
+
+  function drawerItemTone(item) {
+    const type = String(item.type || "").toLowerCase();
+    if (type.includes("finding") || type.includes("error") || type.includes("failed")) return "tone-bad";
+    if (type.includes("approval") || type.includes("denied") || type.includes("injection")) return "tone-warn";
+    if (type === "hint") return "tone-hint";
+    if (type.includes("completed") || type.includes("ready")) return "tone-ok";
+    return "";
+  }
+
   function summarizeEvent(item) {
     const data = item.data || {};
-    for (const key of ["message", "title", "reason", "summary", "error", "status", "command", "url"]) {
+    for (const key of ["message", "title", "reason", "summary", "error", "status", "command", "url", "content"]) {
       if (typeof data[key] === "string" && data[key].trim()) return data[key];
     }
     const keys = Object.keys(data);
@@ -1270,6 +2180,43 @@
     let text;
     try { text = JSON.stringify(data); } catch { text = String(data); }
     return text.length > 180 ? `${text.slice(0, 179)}…` : text;
+  }
+
+  function buildDrawerSseCard(item, { animate = false } = {}) {
+    const tone = drawerItemTone(item);
+    const card = el("div", `ax-sse-item ${tone}${animate ? " is-fresh" : ""}`);
+    const head = el("div", "ax-sse-item-head");
+    head.appendChild(el("span", "ax-sse-item-type", item.type || "event"));
+    head.appendChild(el("span", "ax-sse-item-time", fmtClock(item.ts)));
+    card.appendChild(head);
+    card.appendChild(el("div", "ax-sse-item-msg", summarizeEvent(item) || t("timeline.noPayload")));
+    return card;
+  }
+
+  function appendDrawerSseItem(item, { animate = false } = {}) {
+    const feed = $("drawer-sse-feed");
+    if (!feed || !passesDrawerSseFilter(item)) return;
+    const empty = $("drawer-sse-empty");
+    if (empty) empty.hidden = true;
+    const card = buildDrawerSseCard(item, { animate });
+    if (typeof feed.prepend === "function") feed.prepend(card);
+    else feed.appendChild(card);
+    while (feed.children.length > 60) {
+      const last = feed.lastElementChild || feed.children[feed.children.length - 1];
+      if (!last || last.id === "drawer-sse-empty") break;
+      last.remove();
+    }
+  }
+
+  function renderDrawerSseFeed() {
+    const feed = $("drawer-sse-feed");
+    if (!feed) return;
+    const filtered = state.events.filter(passesDrawerSseFilter).slice(-50).reverse();
+    const empty = $("drawer-sse-empty") || el("p", "muted small", t("drawer.sseEmpty"));
+    empty.id = "drawer-sse-empty";
+    empty.textContent = t("drawer.sseEmpty");
+    empty.hidden = filtered.length > 0;
+    replace(feed, [...filtered.map((item) => buildDrawerSseCard(item, { animate: false })), empty]);
   }
 
   function timelineRow(item) {
@@ -1338,8 +2285,6 @@
   }
 
   function onSseEvent(event) {
-    // Progress frames are transient: they are not persisted server-side, so they
-    // must not advance the resume cursor nor enter the timeline history.
     if (event && event.type === "llm_delta") {
       let delta = {};
       try { delta = event.data ? JSON.parse(event.data) : {}; } catch { delta = {}; }
@@ -1374,14 +2319,17 @@
     if (isNewType) updateTypeSelect();
     $("timeline-count").textContent = String(state.events.length);
     if (!state.timelinePaused) appendTimelineItem(item);
+    // Animate genuinely live incoming events (and always animate freshly submitted hints)
+    const isLiveNew = (state.sseConnectedAt > 0 && (Date.now() - state.sseConnectedAt) > 400) || item.type === "hint";
+    appendDrawerSseItem(item, { animate: isLiveNew });
     maybeRefreshForEvent(item.type);
   }
 
   function updateStreamBadge() {
-    const el = $("sse-status");
-    if (!el) return;
+    const node = $("sse-status");
+    if (!node) return;
     if (!state.streamChars) return;
-    el.textContent = `${state.streamChars} chars`;
+    node.textContent = `${state.streamChars} chars`;
   }
 
   function maybeRefreshForEvent(type) {
@@ -1407,6 +2355,7 @@
 
   function setSseStatus(connected) {
     state.sseConnected = Boolean(connected);
+    if (state.sseConnected) state.sseConnectedAt = Date.now();
     const pill = $("conn-pill");
     const text = $("conn-text");
     pill.classList.remove("ok", "bad", "idle", "live", "warn");
@@ -1522,7 +2471,7 @@
           const text = typeof response.text === "function" ? await response.text() : "";
           if (streamSeq !== state.sseSeq || state.projectId !== projectId) return;
           const parts = String(text || "").split(/\r?\n\r?\n/);
-          parts.pop(); // discard any trailing unterminated fragment
+          parts.pop();
           for (const frame of parts) {
             if (frame) dispatchSseFrame(frame, streamSeq, projectId);
           }
@@ -1561,7 +2510,6 @@
             if (frame) dispatchSseFrame(frame, streamSeq, projectId);
           }
         }
-        // Any remaining unterminated fragment in `buffer` at EOF is intentionally discarded.
         if (streamSeq !== state.sseSeq || state.projectId !== projectId) return;
         const isStable = (Date.now() - connectedAt) >= SSE_STABLE_MS;
         if (isStable) state.sseFailureCount = 0;
@@ -1699,7 +2647,6 @@
         runs = [];
       }
     }
-    // Prefer completed runs with reports, newest first.
     runs.sort((a, b) => String(b.started_at || "").localeCompare(String(a.started_at || "")));
     for (const run of runs.slice(0, 15)) {
       const [result, md] = await Promise.all([
@@ -1747,7 +2694,6 @@
         return;
       }
     }
-    // Fallback: legacy project-level markdown report when no per-run report exists.
     const md = await fetchRaw(`/api/projects/${encodeURIComponent(projectId)}/report`);
     if (!isCurrent()) return;
     if (md.ok && md.text.trim()) {
@@ -1777,6 +2723,7 @@
   function renderSettings() {
     const config = state.config;
     if (!config) return;
+    updateAiBadgeFromConfig();
     const publicConfig = Object.assign({}, config);
     delete publicConfig.tools;
     delete publicConfig.scope_summary;
@@ -1846,6 +2793,78 @@
     refreshProject().catch(() => {});
   }
 
+  // --------------------------------------------------- constellation canvas
+
+  function initConstellationCanvas() {
+    const canvas = $("bg-network");
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    if (typeof window.requestAnimationFrame !== "function") return;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    const nodes = [];
+    const COUNT = 38;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth || 1280;
+      height = window.innerHeight || 720;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    resize();
+    for (let i = 0; i < COUNT; i += 1) {
+      nodes.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: (Math.random() - 0.5) * 0.28,
+        r: 1.5 + Math.random() * 1.4,
+      });
+    }
+
+    window.addEventListener("resize", resize);
+
+    function frame() {
+      if (!document.hidden) {
+        ctx.clearRect(0, 0, width, height);
+        const rgb = state.theme === "dark" ? "91, 138, 225" : "110, 149, 199";
+        for (let i = 0; i < nodes.length; i += 1) {
+          const n = nodes[i];
+          n.x += n.vx;
+          n.y += n.vy;
+          if (n.x < 0 || n.x > width) n.vx *= -1;
+          if (n.y < 0 || n.y > height) n.vy *= -1;
+          ctx.fillStyle = `rgba(${rgb}, 0.55)`;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          ctx.fill();
+          for (let j = i + 1; j < nodes.length; j += 1) {
+            const m = nodes[j];
+            const dist = Math.hypot(n.x - m.x, n.y - m.y);
+            if (dist < 145) {
+              ctx.strokeStyle = `rgba(${rgb}, ${((1 - dist / 145) * 0.24).toFixed(3)})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(n.x, n.y);
+              ctx.lineTo(m.x, m.y);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+      window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }
+
   // -------------------------------------------------------------- lifecycle
 
   function startPolling() {
@@ -1880,6 +2899,8 @@
     renderAssets();
     renderTodos();
     renderTimeline();
+    renderDrawerSseFeed();
+    renderCoverage();
     renderReportMeta();
     if (state.detail && state.detail.project) {
       renderOverview();
@@ -1892,8 +2913,10 @@
       setChip($("run-chip"), "idle", labelStatus("idle"));
       const approvalCount = $("approval-count");
       if (approvalCount) approvalCount.textContent = t("approvals.pending", { count: 0 });
+      const sideApprovalText = $("sidebar-approval-text");
+      if (sideApprovalText) sideApprovalText.textContent = t("sidebar.pendingApprovals", { count: 0 });
       const approvalList = $("approval-list");
-      if (approvalList) replace(approvalList, [el("p", "muted", t("approvals.selectFirst"))]);
+      if (approvalList) replace(approvalList, [el("p", "muted small", t("approvals.selectFirst"))]);
       const budgetBars = $("budget-bars");
       if (budgetBars) replace(budgetBars, [el("p", "muted", t("budget.empty"))]);
       const runGoal = $("run-goal");
@@ -1929,15 +2952,126 @@
       selectProject(event.target.value).catch(() => {});
     });
     $("btn-refresh").addEventListener("click", () => {
-      refreshProject().catch(() => {});
+      refreshProject({ full: true }).catch(() => {});
       toast(t("toast.refreshed"));
     });
     $("btn-settings").addEventListener("click", () => setTab("settings", true));
-    $("empty-create-jump").addEventListener("click", () => {
-      $("new-name").focus();
-      $("new-name").scrollIntoView({ behavior: "smooth", block: "center" });
-    });
+    if ($("btn-export")) $("btn-export").addEventListener("click", exportSnapshotJson);
+
+    // Sidebar & Drawer collapse toggles
+    if ($("sidebar-toggle")) {
+      $("sidebar-toggle").addEventListener("click", () => setSidebarCollapsed(!state.sidebarCollapsed));
+    }
+    if ($("drawer-collapse-btn")) {
+      $("drawer-collapse-btn").addEventListener("click", () => setDrawerCollapsed(true));
+    }
+    if ($("drawer-open-btn")) {
+      $("drawer-open-btn").addEventListener("click", () => setDrawerCollapsed(false));
+    }
+    if ($("sidebar-approval-btn")) {
+      $("sidebar-approval-btn").addEventListener("click", () => {
+        setDrawerCollapsed(false);
+        const list = $("approval-list");
+        if (list && typeof list.scrollIntoView === "function") list.scrollIntoView({ behavior: "smooth" });
+      });
+    }
+
+    // Bottom-left Language popup (no right caret) & Theme toggle
+    if ($("lang-trigger")) {
+      $("lang-trigger").addEventListener("click", (ev) => {
+        if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+        const wrap = $("lang-wrap");
+        const isOpen = wrap && wrap.classList && typeof wrap.classList.contains === "function"
+          ? wrap.classList.contains("is-open")
+          : false;
+        setLangPopupOpen(!isOpen);
+      });
+    }
+    for (const opt of document.querySelectorAll(".ax-lang-opt")) {
+      opt.addEventListener("click", () => {
+        const code = opt.getAttribute("data-lang");
+        setLanguage(code);
+        setLangPopupOpen(false);
+        toast(t("toast.languageUpdated", { language: languageDisplayName(state.lang) }));
+      });
+    }
+    if ($("theme-toggle")) {
+      $("theme-toggle").addEventListener("click", () => {
+        setTheme(state.theme === "dark" ? "light" : "dark");
+      });
+    }
+
+    // Modals: New Engagement & Import AI
+    if ($("btn-new-project")) $("btn-new-project").addEventListener("click", openCreateModal);
+    if ($("btn-new-engagement")) $("btn-new-engagement").addEventListener("click", openCreateModal);
+    if ($("empty-create-jump")) $("empty-create-jump").addEventListener("click", openCreateModal);
+    if ($("create-modal-close")) $("create-modal-close").addEventListener("click", closeCreateModal);
+    if ($("create-modal-cancel")) $("create-modal-cancel").addEventListener("click", closeCreateModal);
+    if ($("create-preset-local")) $("create-preset-local").addEventListener("click", () => applyCreatePreset("local"));
+    if ($("create-preset-ad")) $("create-preset-ad").addEventListener("click", () => applyCreatePreset("ad"));
+    if ($("create-modal")) {
+      $("create-modal").addEventListener("click", (ev) => {
+        if (ev.target === $("create-modal")) closeCreateModal();
+      });
+    }
+
+    if ($("btn-ai-import")) $("btn-ai-import").addEventListener("click", openAiModal);
+    if ($("ai-modal-close")) $("ai-modal-close").addEventListener("click", closeAiModal);
+    if ($("ai-modal-cancel")) $("ai-modal-cancel").addEventListener("click", closeAiModal);
+    if ($("ai-modal")) {
+      $("ai-modal").addEventListener("click", (ev) => {
+        if (ev.target === $("ai-modal")) closeAiModal();
+      });
+    }
+    for (const btn of document.querySelectorAll("[data-ai-preset]")) {
+      btn.addEventListener("click", () => applyAiPreset(btn.getAttribute("data-ai-preset")));
+    }
+    if ($("ai-model")) {
+      $("ai-model").addEventListener("input", () => {
+        const activeBtn = Array.from(document.querySelectorAll("[data-ai-preset]")).find((b) =>
+          b.classList && typeof b.classList.contains === "function" && b.classList.contains("is-active"));
+        const key = (activeBtn && activeBtn.getAttribute("data-ai-preset")) || "deepseek";
+        renderAiModelChips(key);
+      });
+    }
+    if ($("ai-key-toggle") && $("ai-api-key")) {
+      $("ai-key-toggle").addEventListener("click", () => {
+        const inp = $("ai-api-key");
+        const showing = inp.type === "text";
+        inp.type = showing ? "password" : "text";
+        $("ai-key-toggle").textContent = showing ? t("ai.showKey") : t("ai.hideKey");
+      });
+    }
+    if ($("ai-parse-btn")) {
+      $("ai-parse-btn").addEventListener("click", () => {
+        const parsed = parseAiSnippet($("ai-paste-input").value);
+        if (!parsed) { toast(t("toast.llmParseEmpty"), "warn"); return; }
+        if (parsed.provider) $("ai-provider").value = parsed.provider;
+        if (parsed.model) $("ai-model").value = parsed.model;
+        if (parsed.base_url) $("ai-base-url").value = parsed.base_url;
+        if (parsed.api_key) $("ai-api-key").value = parsed.api_key;
+        if (parsed.planner) $("ai-planner-model").value = parsed.planner;
+        if (parsed.worker) $("ai-worker-model").value = parsed.worker;
+        toast(t("toast.llmParsed"));
+      });
+    }
+    if ($("ai-copy-toml")) {
+      $("ai-copy-toml").addEventListener("click", () => {
+        const toml = buildLlmToml();
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(toml).then(() => toast(t("toast.tomlCopied"))).catch(() => {});
+        } else {
+          toast(t("toast.tomlCopied"));
+        }
+      });
+    }
+    if ($("ai-form")) {
+      $("ai-form").addEventListener("submit", (ev) => { submitAiConfig(ev).catch(() => {}); });
+    }
+
+    // Run controls & Hint dock
     $("btn-start").addEventListener("click", () => { startRun().catch(() => {}); });
+    if ($("btn-resume")) $("btn-resume").addEventListener("click", () => { resumeRun().catch(() => {}); });
     $("btn-stop").addEventListener("click", () => {
       if (window.confirm(t("toast.confirmStop", { runId: state.currentRunId }))) stopRun().catch(() => {});
     });
@@ -1948,7 +3082,55 @@
       }
     });
     $("hint-form").addEventListener("submit", (event) => { submitHint(event).catch(() => {}); });
+    $("hint-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        submitHint(event).catch(() => {});
+      }
+    });
     $("create-form").addEventListener("submit", (event) => { createProject(event).catch(() => {}); });
+
+    // Drawer SSE filters
+    for (const pill of document.querySelectorAll("[data-sse-filter]")) {
+      pill.addEventListener("click", () => {
+        state.drawerSseFilter = pill.getAttribute("data-sse-filter") || "all";
+        for (const p of document.querySelectorAll("[data-sse-filter]")) {
+          p.classList.toggle("is-active", p === pill);
+        }
+        renderDrawerSseFeed();
+      });
+    }
+
+    // Coverage filters & refresh
+    if ($("cov-refresh")) {
+      $("cov-refresh").addEventListener("click", () => {
+        ensureCoverage().then((ok) => { if (ok) renderCoverage(); }).catch(() => {});
+      });
+    }
+    for (const pill of document.querySelectorAll("[data-cov-filter]")) {
+      pill.addEventListener("click", () => {
+        state.coverageFilter = pill.getAttribute("data-cov-filter") || "all";
+        renderCoverage();
+      });
+    }
+
+    // Graph controls
+    if ($("graph-search")) {
+      $("graph-search").addEventListener("input", (event) => {
+        state.graphSearch = event.target.value;
+        renderGraph();
+      });
+    }
+    if ($("graph-zoom-in")) $("graph-zoom-in").addEventListener("click", () => zoomGraph(1.2));
+    if ($("graph-zoom-out")) $("graph-zoom-out").addEventListener("click", () => zoomGraph(0.83));
+    $("graph-fit").addEventListener("click", () => {
+      fitGraph();
+      if (!state.graph) { ensureGraph().then((ok) => { if (ok) renderGraph(); }).catch(() => {}); }
+      else renderGraph();
+    });
+    wireGraphInteractions();
+
+    // Findings / Assets / Timeline / Report / Settings
     $("finding-filter").addEventListener("change", (event) => {
       state.findingFilter = event.target.value;
       renderFindings();
@@ -1960,10 +3142,6 @@
     $("asset-search").addEventListener("input", (event) => {
       state.assetSearch = event.target.value;
       renderAssets();
-    });
-    $("graph-fit").addEventListener("click", () => {
-      if (!state.graph) { ensureGraph().then((ok) => { if (ok) renderGraph(); }).catch(() => {}); }
-      else renderGraph();
     });
     $("timeline-filter").addEventListener("input", (event) => {
       state.timelineFilter = event.target.value;
@@ -1984,6 +3162,7 @@
     $("timeline-clear").addEventListener("click", () => {
       state.events = [];
       renderTimeline();
+      renderDrawerSseFeed();
     });
     $("btn-report-reload").addEventListener("click", () => { loadReport().catch(() => {}); });
     $("settings-refresh").addEventListener("click", () => { loadSettings().catch(() => {}); });
@@ -2005,11 +3184,25 @@
         toast(t("toast.languageUpdated", { language: languageDisplayName(state.lang) }));
       });
     }
+
+    // Global click-outside & Escape handlers
+    document.addEventListener("click", (event) => {
+      const wrap = $("lang-wrap");
+      if (wrap && event.target && typeof wrap.contains === "function" && !wrap.contains(event.target)) {
+        setLangPopupOpen(false);
+      }
+    });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshProject().catch(() => {});
     });
     window.addEventListener("beforeunload", disconnectSSE);
     document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        setLangPopupOpen(false);
+        closeCreateModal();
+        closeAiModal();
+        return;
+      }
       if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key.toLowerCase() === "r") {
         event.preventDefault();
@@ -2023,6 +3216,7 @@
     renderDynamicI18n();
     wireTabs();
     wireEvents();
+    initConstellationCanvas();
     setTab(tabFromHash() || state.tab);
     window.addEventListener("hashchange", () => {
       const fromHash = tabFromHash();

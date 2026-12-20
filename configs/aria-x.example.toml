@@ -19,7 +19,7 @@ ports = [21, 22, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 8000, 8
 
 [llm]
 provider = "openai"            # mock | scenario | openai | anthropic | ollama
-base_url = "https://api.deepseek.com/v1"
+base_url = "https://api.deepseek.com"
 model = "deepseek-flash"
 api_key = ""                   # prefer ARIA_X_API_KEY in the environment
 temperature = 0.2
@@ -29,16 +29,20 @@ tool_mode = "auto"             # auto | native | prompt
 
 [llm.role_models]
 # Optional per-role overrides. Omit to use llm.model everywhere.
-# planner = "deepseek-reasoner"       # strong model for intent generation
+# planner = "deepseek-v4-pro"         # strong model for intent generation
 # worker = "deepseek-flash"           # fast model for tool execution
 
 # Other providers (uncomment and adjust):
+# GLM:        provider = "openai", base_url = "https://open.bigmodel.cn/api/paas/v4",
+#             model = "glm-5.4" (set ARIA_X_API_KEY)
+# MiniMax:    provider = "openai", base_url = "https://api.minimax.cn/v1",
+#             model = "MiniMax-M4" (set ARIA_X_API_KEY)
 # Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com",
-#             model = "claude-sonnet-4-5" (set ARIA_X_API_KEY)
+#             model = "claude-sonnet-5-5" (set ARIA_X_API_KEY)
 # OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1",
-#             model = "gpt-4o" (set ARIA_X_API_KEY)
+#             model = "gpt-6.3-astra" (set ARIA_X_API_KEY)
 # Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
-#             model = "llama3" (no API key needed for local)
+#             model = "qwen4" (no API key needed for local)
 
 [budget]
 max_seconds = 1800

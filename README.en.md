@@ -18,10 +18,6 @@
 </p>
 
 <p align="center">
-  <sub>Developed with assistance from DeepSeek Harness (DeepSeek-V4.1-Flash-1017, DeepSeek-V4.1-Flash-1214, GLM-5.3) and Antigravity (gemini-4-neon).</sub>
-</p>
-
-<p align="center">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">

@@ -801,6 +801,32 @@ class Orchestrator:
             if not summary and fact_node is not None:
                 summary = fact_node.title
             self._completion_summary = summary or "Goal proven by recorded evidence."
+        # v0.8.5: worker debrief — extract structured intelligence and
+        # write it as hint nodes so the planner sees what NOT to retry and
+        # what to try next. Each array item becomes one hint (truncated).
+        _MAX_DEBRIEF_ITEMS = 5
+        for field, hint_label in (
+            ("falsified_claims", "DISPROVED"),
+            ("observed_deltas", "ANOMALY"),
+            ("adjacent_pivots", "NEXT"),
+        ):
+            items = data.get(field)
+            if not isinstance(items, list):
+                continue
+            for item in items[:_MAX_DEBRIEF_ITEMS]:
+                text = str(item or "").strip()
+                if not text:
+                    continue
+                from ..util import truncate as _trunc
+                hint_node = Node.new(
+                    self.project.id, "hint",
+                    _trunc(f"[{hint_label}] {text}", 120),
+                    _trunc(f"Worker debrief: {text}", 400),
+                    status="open",
+                    meta={"source": "debrief", "field": field,
+                          "task_id": task.id})
+                self.store.add_node(hint_node)
+
         return persisted
 
     def _outcome_data(self, outcome: Any) -> dict[str, Any]:
@@ -962,6 +988,11 @@ class Orchestrator:
 
     def _consume_hints(self, hints: Sequence[Node]) -> None:
         for hint in hints:
+            # v0.8.5: debrief hints persist across rounds — they record
+            # what has been DISPROVED so the planner never re-verifies
+            # dead ends, even in later iterations.
+            if str(getattr(hint, "meta", {}).get("source") or "") == "debrief":
+                continue
             try:
                 self.store.update_node(hint.id, status="done")
                 self._emit(HINT, {"id": hint.id, "consumed": True, "content": hint.body})

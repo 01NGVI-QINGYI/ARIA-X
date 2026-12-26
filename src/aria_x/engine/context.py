@@ -101,10 +101,20 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
             return (1 if str(item.meta.get("source", "")) == "loot" else 0, item.seq)
         return (0, 0)
 
-    parts.append(f"## HINTS ({len(hint_items)})")
-    if hint_items:
-        hint_items = sorted(hint_items, key=_hint_rank)
-    for item in hint_items[:_MAX_HINTS]:
+    # v0.8.5: split hints into debrief (structured intelligence) vs regular
+    def _hint_source(h: Any) -> str:
+        """Safely get the source from a hint (Node or raw string)."""
+        meta = getattr(h, "meta", None)
+        if isinstance(meta, dict):
+            return str(meta.get("source") or "")
+        return ""
+
+    debrief_hints = [h for h in hint_items if _hint_source(h) == "debrief"]
+    regular_hints = [h for h in hint_items if _hint_source(h) != "debrief"]
+    parts.append(f"## HINTS ({len(regular_hints)})")
+    if regular_hints:
+        regular_hints = sorted(regular_hints, key=_hint_rank)
+    for item in regular_hints[:_MAX_HINTS]:
         if isinstance(item, Node):
             parts.append(f"- {item.id} {first_line(item.body or item.title, 300)}")
         else:
@@ -115,6 +125,15 @@ def render_context(store: Store, project_id: str, *, goal: str | None = None,
     # v0.6.0: instead of a flat cap, prioritize facts that are part of the
     # active investigation (anchored to assets or producing findings) and
     # compress the remainder into a single "older observations" summary.
+    # v0.8.5: DEBRIEF — structured worker intelligence for the planner.
+    if debrief_hints:
+        parts.append(f"## DEBRIEF ({len(debrief_hints)})")
+        parts.append("Disproved hypotheses and adjacent directions from prior workers:")
+        for hint in debrief_hints[-10:]:
+            title = getattr(hint, "title", None) or str(hint)
+            parts.append(f"- {title}")
+        parts.append("")
+
     parts.append(f"## FACTS ({len(facts)})")
     # Tier 1: facts anchored to assets or with downstream findings (keep all)
     anchored_fact_ids: set[str] = set()

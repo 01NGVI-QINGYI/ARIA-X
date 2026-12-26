@@ -49,6 +49,7 @@ RECON_TOOLS: tuple[str, ...] = (
     "web_search",
     "import_scan",
     "ad_scan",
+    "diff_identity",
     "import_impacket",
     "credential_test",
 )

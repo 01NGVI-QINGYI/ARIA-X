@@ -316,6 +316,9 @@ class _ScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
         if decision.host:
             self.pins[decision.host.lower().rstrip(".")] = approved
         self.ctx.scope.acquire_slot(decision.host or "")
+        # NOTE: in-flight semaphore is NOT acquired here — redirect_request is
+        # called once per redirect hop, and each hop would leak a slot.
+        # The semaphore is acquired/released in _http_request's try/finally.
         # Never forward credentials across an origin change (urllib would).
         # Compare (scheme, netloc), not just the host: an https -> http
         # downgrade on the same host is still an origin change and must not
@@ -352,191 +355,195 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
     # Scope is checked BEFORE any I/O. Raises ScopeViolation on refusal.
     decision = ctx.scope.require_url(url, method)
     host = decision.host or (urllib.parse.urlsplit(url).hostname or "")
-    ctx.scope.acquire_slot(host)
-    audit(ctx, "http_request", "allowed", url,
-          {"method": method, "host": host, "port": decision.port, "ips": decision.ips})
+    # v0.8.5: rate-limit (acquire_slot) + in-flight semaphore (slot acquire).
+    with ctx.scope.slot(host):
+        audit(ctx, "http_request", "allowed", url,
+              {"method": method, "host": host, "port": decision.port, "ips": decision.ips})
 
-    request_headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
-    request_headers.update(_clean_headers(headers))
-    data: bytes | None = None
-    if body is not None and method not in {"GET", "HEAD"}:
-        data = str(body).encode("utf-8")
-        if not any(k.lower() == "content-type" for k in request_headers):
-            request_headers["Content-Type"] = "text/plain; charset=utf-8"
+        request_headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
+        request_headers.update(_clean_headers(headers))
+        data: bytes | None = None
+        if body is not None and method not in {"GET", "HEAD"}:
+            data = str(body).encode("utf-8")
+            if not any(k.lower() == "content-type" for k in request_headers):
+                request_headers["Content-Type"] = "text/plain; charset=utf-8"
 
-    started = time.monotonic()
-    status = 0
-    response_headers: dict[str, str] = {}
-    raw = b""
-    final_url = url
-    redirects: list[dict[str, Any]] = []
-    try:
-        request = urllib.request.Request(decision.target or url, data=data, headers=request_headers, method=method)
-        # No environment proxies, and redirects are scope-checked hop by hop.
-        request_pins: dict[str, str] = {}
-        approved = _verified_target(ctx, decision, host, decision.port)
-        if decision.host:
-            request_pins[decision.host.lower().rstrip(".")] = approved
-        handlers: list[Any] = [urllib.request.ProxyHandler({})]
-        if follow_redirects:
-            handlers.append(_ScopedRedirectHandler(ctx, redirects, request_pins))
-        else:
-            handlers.append(_NoRedirectHandler())
-        if session:
-            # Named session: cookies are stored in the engagement's in-memory
-            # jar and attached by domain, so cross-origin hops never leak them.
-            handlers.append(urllib.request.HTTPCookieProcessor(_session_jar(ctx, session)))
-        opener = urllib.request.build_opener(*handlers)
+        started = time.monotonic()
+        status = 0
+        response_headers: dict[str, str] = {}
+        raw = b""
+        final_url = url
+        redirects: list[dict[str, Any]] = []
         try:
-            # Contact exactly the address that scope authorized (see tools.dnspin).
-            # Request-local map: a concurrent authorization for the same host
-            # cannot change which address this request connects to.
-            with pin_resolution(lambda: request_pins):
-                resp = opener.open(request, timeout=timeout)
-        except urllib.error.HTTPError as exc:  # non-2xx is still a usable observation
-            resp = exc
-        except urllib.error.URLError as exc:
-            reason = getattr(exc, "reason", exc)
-            audit(ctx, "http_request", "error", url, {"error": str(reason)})
-            return ToolResult.failure(f"request failed: {reason}", data={"url": url, "method": method})
-        except (socket.timeout, TimeoutError):
-            audit(ctx, "http_request", "error", url, {"error": "timeout"})
-            return ToolResult.failure(f"request timed out after {timeout:.1f}s",
-                                      data={"url": url, "method": method})
-        except (ssl.SSLError, OSError) as exc:
-            audit(ctx, "http_request", "error", url, {"error": str(exc)})
-            return ToolResult.failure(f"request failed: {exc}", data={"url": url, "method": method})
-        except _RedirectScopeStop as stop:
-            # In-scope hop answered 3xx; the NEXT hop is out of scope. Return
-            # the captured observation (open-redirect evidence) as a normal
-            # result so the model and the report keep the status, headers and
-            # refused Location.
-            elapsed_ms = int((time.monotonic() - started) * 1000)
-            stop_headers = _redact_headers(stop.headers)
-            stop_payload: dict[str, Any] = {
-                "url": url,
-                "final_url": stop.from_url,
-                "method": method,
-                "status": stop.status,
-                "reason": "redirect_stopped",
-                "ok": False,
-                "headers": stop_headers,
-                "body_excerpt": "[redirect stopped: the next hop is outside the authorized "
-                                "scope; the 3xx response body was not captured]",
-                "body_length": 0,
-                "truncated": False,
-                "elapsed_ms": elapsed_ms,
-                "content_type": stop_headers.get("Content-Type", ""),
-                "redirect": stop.to_url,
-                "redirects": redirects,
-                "redirect_stopped": True,
-            }
+            request = urllib.request.Request(decision.target or url, data=data, headers=request_headers, method=method)
+            # No environment proxies, and redirects are scope-checked hop by hop.
+            request_pins: dict[str, str] = {}
+            approved = _verified_target(ctx, decision, host, decision.port)
+            if decision.host:
+                request_pins[decision.host.lower().rstrip(".")] = approved
+            handlers: list[Any] = [urllib.request.ProxyHandler({})]
+            if follow_redirects:
+                handlers.append(_ScopedRedirectHandler(ctx, redirects, request_pins))
+            else:
+                handlers.append(_NoRedirectHandler())
             if session:
-                stop_payload["session"] = str(session)[:_MAX_SESSION_NAME]
-            if save_evidence:
-                evidence_path = _save_evidence(ctx, {
-                    "request": {"url": url, "method": method,
-                                "headers": _redact_headers(request_headers),
-                                "body_excerpt": truncate(redact(str(body or "")), 2000)},
-                    "response": {"status": stop.status, "headers": stop_headers,
-                                 "redirect": stop.to_url,
-                                 "note": "next hop refused by scope"},
-                    "scope": decision.to_dict(),
-                    "redirects": redirects,
+                # Named session: cookies are stored in the engagement's in-memory
+                # jar and attached by domain, so cross-origin hops never leak them.
+                handlers.append(urllib.request.HTTPCookieProcessor(_session_jar(ctx, session)))
+            opener = urllib.request.build_opener(*handlers)
+            try:
+                # Contact exactly the address that scope authorized (see tools.dnspin).
+                # Request-local map: a concurrent authorization for the same host
+                # cannot change which address this request connects to.
+                with pin_resolution(lambda: request_pins):
+                    resp = opener.open(request, timeout=timeout)
+            except urllib.error.HTTPError as exc:  # non-2xx is still a usable observation
+                resp = exc
+            except urllib.error.URLError as exc:
+                reason = getattr(exc, "reason", exc)
+                audit(ctx, "http_request", "error", url, {"error": str(reason)})
+                return ToolResult.failure(f"request failed: {reason}", data={"url": url, "method": method})
+            except (socket.timeout, TimeoutError):
+                audit(ctx, "http_request", "error", url, {"error": "timeout"})
+                return ToolResult.failure(f"request timed out after {timeout:.1f}s",
+                                          data={"url": url, "method": method})
+            except (ssl.SSLError, OSError) as exc:
+                audit(ctx, "http_request", "error", url, {"error": str(exc)})
+                return ToolResult.failure(f"request failed: {exc}", data={"url": url, "method": method})
+            except _RedirectScopeStop as stop:
+                # In-scope hop answered 3xx; the NEXT hop is out of scope. Return
+                # the captured observation (open-redirect evidence) as a normal
+                # result so the model and the report keep the status, headers and
+                # refused Location.
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                stop_headers = _redact_headers(stop.headers)
+                stop_payload: dict[str, Any] = {
+                    "url": url,
+                    "final_url": stop.from_url,
+                    "method": method,
+                    "status": stop.status,
+                    "reason": "redirect_stopped",
+                    "ok": False,
+                    "headers": stop_headers,
+                    "body_excerpt": "[redirect stopped: the next hop is outside the authorized "
+                                    "scope; the 3xx response body was not captured]",
+                    "body_length": 0,
+                    "truncated": False,
                     "elapsed_ms": elapsed_ms,
-                }, prefix="http")
-                if evidence_path:
-                    stop_payload["evidence_path"] = evidence_path
-            audit(ctx, "http_request", "completed", url,
-                  {"status": stop.status, "redirect_stopped": True,
-                   "refused_target": stop.to_url, "elapsed_ms": elapsed_ms})
-            text = (f"HTTP {stop.status} {method} {stop.from_url} — redirect to "
-                    f"{stop.to_url} refused by scope ({elapsed_ms} ms)")
-            return ToolResult.success(
-                stop_payload, text=text,
-                artifacts=[stop_payload["evidence_path"]] if stop_payload.get("evidence_path") else None)
-        set_cookie_values: list[str] = []
-        with resp:
-            status = int(getattr(resp, "status", 0) or getattr(resp, "code", 0) or 0)
-            final_url = getattr(resp, "geturl", lambda: url)()
-            response_headers = _response_headers(resp)
-            content_type = response_headers.get("Content-Type", "")
-            try:
-                set_cookie_values = [str(v) for v in (resp.headers.get_all("Set-Cookie") or [])]
-            except Exception:
-                set_cookie_values = []
-            try:
-                raw = resp.read(max_bytes + 1)
-            except (OSError, socket.timeout) as exc:
-                audit(ctx, "http_request", "error", url, {"error": f"body read: {exc}"})
-                return ToolResult.failure(f"failed reading response body: {exc}",
-                                          data={"url": url, "status": status})
-    except (ValueError, UnicodeError) as exc:
-        return ToolResult.failure(f"invalid request: {exc}", data={"url": url, "method": method})
+                    "content_type": stop_headers.get("Content-Type", ""),
+                    "redirect": stop.to_url,
+                    "redirects": redirects,
+                    "redirect_stopped": True,
+                }
+                if session:
+                    stop_payload["session"] = str(session)[:_MAX_SESSION_NAME]
+                if save_evidence:
+                    evidence_path = _save_evidence(ctx, {
+                        "request": {"url": url, "method": method,
+                                    "headers": _redact_headers(request_headers),
+                                    "body_excerpt": truncate(redact(str(body or "")), 2000)},
+                        "response": {"status": stop.status, "headers": stop_headers,
+                                     "redirect": stop.to_url,
+                                     "note": "next hop refused by scope"},
+                        "session": str(session)[:_MAX_SESSION_NAME] if session else "",
+                        "scope": decision.to_dict(),
+                        "redirects": redirects,
+                        "elapsed_ms": elapsed_ms,
+                    }, prefix="http")
+                    if evidence_path:
+                        stop_payload["evidence_path"] = evidence_path
+                audit(ctx, "http_request", "completed", url,
+                      {"status": stop.status, "redirect_stopped": True,
+                       "refused_target": stop.to_url, "elapsed_ms": elapsed_ms})
+                text = (f"HTTP {stop.status} {method} {stop.from_url} — redirect to "
+                        f"{stop.to_url} refused by scope ({elapsed_ms} ms)")
+                return ToolResult.success(
+                    stop_payload, text=text,
+                    artifacts=[stop_payload["evidence_path"]] if stop_payload.get("evidence_path") else None)
+            set_cookie_values: list[str] = []
+            with resp:
+                status = int(getattr(resp, "status", 0) or getattr(resp, "code", 0) or 0)
+                final_url = getattr(resp, "geturl", lambda: url)()
+                response_headers = _response_headers(resp)
+                content_type = response_headers.get("Content-Type", "")
+                try:
+                    set_cookie_values = [str(v) for v in (resp.headers.get_all("Set-Cookie") or [])]
+                except Exception:
+                    set_cookie_values = []
+                try:
+                    raw = resp.read(max_bytes + 1)
+                except (OSError, socket.timeout) as exc:
+                    audit(ctx, "http_request", "error", url, {"error": f"body read: {exc}"})
+                    return ToolResult.failure(f"failed reading response body: {exc}",
+                                              data={"url": url, "status": status})
+        except (ValueError, UnicodeError) as exc:
+            return ToolResult.failure(f"invalid request: {exc}", data={"url": url, "method": method})
 
-    elapsed_ms = int((time.monotonic() - started) * 1000)
-    truncated = len(raw) > max_bytes
-    text_body = _decode_body(raw[:max_bytes], response_headers.get("Content-Type", ""))
-    excerpt = truncate(text_body, MAX_EVIDENCE_EXCERPT)
-    headers_lower = {k.lower(): v for k, v in response_headers.items()}
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        truncated = len(raw) > max_bytes
+        text_body = _decode_body(raw[:max_bytes], response_headers.get("Content-Type", ""))
+        excerpt = truncate(text_body, MAX_EVIDENCE_EXCERPT)
+        headers_lower = {k.lower(): v for k, v in response_headers.items()}
 
-    payload: dict[str, Any] = {
-        "url": url,
-        "final_url": final_url,
-        "method": method,
-        "status": status,
-        "reason": "ok" if 200 <= status < 300 else ("redirect" if 300 <= status < 400 else "error"),
-        "ok": 200 <= status < 300,
-        "headers": response_headers,
-        "body_excerpt": excerpt,
-        "body_length": len(raw),
-        "truncated": truncated,
-        "elapsed_ms": elapsed_ms,
-        "server": headers_lower.get("server", ""),
-        "content_type": headers_lower.get("content-type", ""),
-        "redirect": headers_lower.get("location", ""),
-        "redirects": redirects,
-    }
-    if session:
-        payload["session"] = str(session)[:_MAX_SESSION_NAME]
-    # v0.8.0: report rate-limit errors to the noise governor for backoff.
-    if status in (429, 503):
-        ctx.scope.report_backoff(host, status)
-    if set_cookie_values or any(entry.get("set_cookies") for entry in redirects):
-        # Collect Set-Cookie across the whole chain: real login flows are
-        # often `POST -> 302 (Set-Cookie) -> 200`, so the intermediate 3xx hop
-        # carries the session cookie. Last occurrence wins per cookie name.
-        collected: dict[str, dict[str, Any]] = {}
-        for entry in redirects:
-            for cookie in entry.get("set_cookies") or []:
-                collected[cookie["name"]] = cookie
-        for value in set_cookie_values:
-            cookie = _parse_set_cookie(value)
-            collected[cookie["name"]] = cookie
-        payload["set_cookies"] = list(collected.values())
-    if save_evidence:
-        evidence_path = _save_evidence(ctx, {
-            "request": {"url": url, "method": method,
-                        "headers": _redact_headers(request_headers),
-                        "body_excerpt": truncate(redact(str(body or "")), 2000)},
-            "response": {"status": status, "headers": response_headers,
-                         "body_excerpt": truncate(redact(excerpt), MAX_EVIDENCE_EXCERPT),
-                         "length": len(raw), "truncated": truncated},
-            "scope": decision.to_dict(),
-            "redirects": redirects,
+        payload: dict[str, Any] = {
+            "url": url,
+            "final_url": final_url,
+            "method": method,
+            "status": status,
+            "reason": "ok" if 200 <= status < 300 else ("redirect" if 300 <= status < 400 else "error"),
+            "ok": 200 <= status < 300,
+            "headers": response_headers,
+            "body_excerpt": excerpt,
+            "session": session,
+            "body_length": len(raw),
+            "truncated": truncated,
             "elapsed_ms": elapsed_ms,
-        }, prefix="http")
-        if evidence_path:
-            payload["evidence_path"] = evidence_path
-    audit(ctx, "http_request", "completed", url,
-          {"status": status, "bytes": len(raw), "elapsed_ms": elapsed_ms, "truncated": truncated})
-    text = (f"HTTP {status} {method} {final_url} ({len(raw)} bytes, {elapsed_ms} ms)\n"
-            f"content-type: {payload['content_type'] or 'n/a'}\n\n{excerpt}")
-    return ToolResult.success(payload, text=truncate(text, 10000),
-                              artifacts=[payload["evidence_path"]] if payload.get("evidence_path") else None)
+            "server": headers_lower.get("server", ""),
+            "content_type": headers_lower.get("content-type", ""),
+            "redirect": headers_lower.get("location", ""),
+            "redirects": redirects,
+        }
+        if session:
+            payload["session"] = str(session)[:_MAX_SESSION_NAME]
+        # v0.8.0: report rate-limit errors to the noise governor for backoff.
+        if status in (429, 503):
+            ctx.scope.report_backoff(host, status)
+        if set_cookie_values or any(entry.get("set_cookies") for entry in redirects):
+            # Collect Set-Cookie across the whole chain: real login flows are
+            # often `POST -> 302 (Set-Cookie) -> 200`, so the intermediate 3xx hop
+            # carries the session cookie. Last occurrence wins per cookie name.
+            collected: dict[str, dict[str, Any]] = {}
+            for entry in redirects:
+                for cookie in entry.get("set_cookies") or []:
+                    collected[cookie["name"]] = cookie
+            for value in set_cookie_values:
+                cookie = _parse_set_cookie(value)
+                collected[cookie["name"]] = cookie
+            payload["set_cookies"] = list(collected.values())
+        if save_evidence:
+            evidence_path = _save_evidence(ctx, {
+                "request": {"url": url, "method": method,
+                            "headers": _redact_headers(request_headers),
+                            "body_excerpt": truncate(redact(str(body or "")), 2000)},
+                "response": {"status": status, "headers": response_headers,
+                             "body_excerpt": truncate(redact(excerpt), MAX_EVIDENCE_EXCERPT),
+                             "length": len(raw), "truncated": truncated},
+                "session": str(session)[:_MAX_SESSION_NAME] if session else "",
+                "scope": decision.to_dict(),
+                "redirects": redirects,
+                "elapsed_ms": elapsed_ms,
+            }, prefix="http")
+            if evidence_path:
+                payload["evidence_path"] = evidence_path
+        audit(ctx, "http_request", "completed", url,
+              {"status": status, "bytes": len(raw), "elapsed_ms": elapsed_ms, "truncated": truncated})
+        text = (f"HTTP {status} {method} {final_url} ({len(raw)} bytes, {elapsed_ms} ms)\n"
+                f"content-type: {payload['content_type'] or 'n/a'}\n\n{excerpt}")
+        return ToolResult.success(payload, text=truncate(text, 10000),
+                                  artifacts=[payload["evidence_path"]] if payload.get("evidence_path") else None)
 
 
-# ---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
 # tools
 # ---------------------------------------------------------------------------
 

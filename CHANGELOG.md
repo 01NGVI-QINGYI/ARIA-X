@@ -3,6 +3,48 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.8.0] — 2026-12-22
+
+### Added
+
+- **Noise governor** (`scope.noise_profile = quiet|balanced|aggressive`):
+  per-host rate limiting upgraded from a flat token bucket to a multi-parameter
+  controller — `max_burst` (allow N requests before interval kicks in),
+  `max_in_flight` (per-host semaphore capping concurrent requests),
+  `jitter_ms` (random delay to smooth traffic patterns), and
+  `backoff_429_ms` (automatic cooldown when the target returns 429/503).
+  Empty string (default) keeps the classic max_rps-only behavior.
+- **Multi-profile LLM failover chain** (`[llm.profiles.<name>]` + `llm.chain`):
+  named provider profiles with independent base_url/api_key/model, ordered
+  failover on 429/5xx/timeout, and 400 safety-refusal auto-switch (content_filter
+  / cyber_policy rejections fall to the next profile without counting as a
+  health failure). `llm.rotate = true` enables round-robin across the chain.
+- **Fail-loop circuit breaker** (in `ToolRegistry.execute`): the same tool with
+  the same (normalized) argument names failing 3 consecutive times triggers a
+  circuit breaker that returns a guidance message ("change your approach")
+  instead of letting the worker burn budget on a dead end. Success resets the
+  counter.
+- **Fine-grained approval rules** (`safety.approval_rules`): an ordered list of
+  `{match: "tool:<name>"|"regex:<pattern>"|"argv:<prefix>", action: "allow"|"ask"|"deny", name: "<audit>"}`.
+  First match wins; "allow" cannot override a critical-risk tool; all decisions
+  record `decided_by: rule:<name>` in the audit trail.
+- **Scope IPv4 normalization**: non-standard IPv4 forms — `127.1` (short),
+  `0177.0.0.1` (octal), `2130706433` (decimal), `0x7f000001` (hex),
+  `64:ff9b::127.0.0.1` (NAT64), `::ffff:127.0.0.1` (IPv4-mapped) — are decoded
+  to canonical dotted-quad BEFORE the scope check, preventing bypass of
+  `allow_loopback=False` / `allow_private=False` rules.
+- **`curl -d` body URL false-positive fix**: URLs inside `curl -d` / `--data` /
+  `--json` request bodies are stripped before scope URL matching — a callback
+  parameter in the body is not a target the command contacts.
+
+### Changed
+
+- `RateLimiter` upgraded: burst token bucket, per-host semaphore, jitter,
+  429/503 backoff reporting (`report_error(host, status_code)` and
+  `release(host)` lifecycle methods added).
+
+- Test count: 525 (was 481).
+
 ## [0.7.0] — 2026-12-20
 
 ### Added

@@ -21,7 +21,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.7.0-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.8.0-orange">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
@@ -161,5 +161,5 @@ ARIA-X は **AGPL-3.0-or-later** で公開されています。詳細は [LICENS
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.7.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
+  <sub>ARIA-X v0.8.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
 </p>

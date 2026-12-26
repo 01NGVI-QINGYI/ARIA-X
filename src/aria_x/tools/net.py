@@ -499,6 +499,9 @@ def _http_request(ctx: ToolContext, *, method: str, url: str, headers: dict[str,
     }
     if session:
         payload["session"] = str(session)[:_MAX_SESSION_NAME]
+    # v0.8.0: report rate-limit errors to the noise governor for backoff.
+    if status in (429, 503):
+        ctx.scope.report_backoff(host, status)
     if set_cookie_values or any(entry.get("set_cookies") for entry in redirects):
         # Collect Set-Cookie across the whole chain: real login flows are
         # often `POST -> 302 (Set-Cookie) -> 200`, so the intermediate 3xx hop

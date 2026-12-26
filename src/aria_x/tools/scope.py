@@ -23,6 +23,7 @@ import re
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Sequence
 from urllib.parse import unquote, urlsplit
@@ -267,7 +268,8 @@ class Scope:
         self.url_rules: list[_UrlRule] = []
         self.deny_hosts: list[_HostRule] = []
         self.deny_nets: list[ipaddress._BaseNetwork] = []
-        self._limiter = RateLimiter(max(0.1, float(config.max_rps or 1.0)))
+        self._limiter = RateLimiter(max(0.1, float(config.max_rps or 1.0)),
+                                       noise_profile=getattr(config, "noise_profile", ""))
         for pattern in config.targets:
             self._add_target(str(pattern))
         for pattern in config.deny:
@@ -401,6 +403,12 @@ class Scope:
         host = (host or "").strip().lower().strip(".")
         if not host:
             return Decision(False, "empty target host", target)
+        # v0.8.0: normalize non-standard IPv4 (127.1, octal, decimal, hex,
+        # NAT64) to canonical dotted-quad BEFORE the scope check, so that
+        # "127.1:8080" cannot bypass an allow_loopback=False rule.
+        normalized = _normalize_ipv4(host)
+        if normalized is not None and normalized != host:
+            host = normalized
         if not self.config.authorized:
             return Decision(False, "scope.authorized is false", target, host, port)
         if not (self.host_rules or self.net_rules or self.url_rules):
@@ -513,14 +521,102 @@ class Scope:
         while scanning all 254 addresses.
         """
         text = command or ""
-        for url in _URL.findall(text):
+        # v0.8.0: strip curl/wget body-data VALUES first (shlex token
+        # level) so a URL inside -d/--data/--json is not treated as a
+        # target the command contacts. The actual target URL is preserved.
+        stripped = _strip_curl_body_values(text)
+        for url in _URL.findall(stripped):
             decision = self.authorize_url(url)
             if not decision.allowed:
                 return decision
         # URL paths must never be mistaken for ranges (curl http://10.10.0.5/24):
         # strip every recognized URL before CIDR/dash matching. URLs themselves
         # were authorized whole above.
-        stripped = _URL.sub(" ", text)
+        stripped = _URL.sub(" ", stripped)
+        # v0.8.0: extract and check non-standard IPv4 targets from the
+        # command text. We ONLY check tokens that look like potential
+        # network targets, not flag values or version numbers:
+        #   - must contain at least 2 dots OR be a pure integer >= 16777216
+        #     (1.0.0.0) OR start with "0x" (hex IPv4 integer)
+        #   - OR be a host:port pair where the host part normalizes to IPv4
+        # This prevents false positives on values like "1.5" (timeout),
+        # "0.5" (sleep), "1.2" (version), "1.2.3" (version-intensity).
+        # v0.8.0: extract and check non-standard IPv4 targets.
+        # ONLY check tokens that appear in network command contexts (after
+        # curl/wget/nmap/nc/ssh etc.), and ONLY skip tokens that follow
+        # flags KNOWN to take a value (not boolean flags like -s/-k/-v).
+        _VALUE_FLAGS = frozenset({
+            "-m", "--max-time", "--connect-timeout", "--version-intensity",
+            "--min-rate", "--max-rate", "--host-timeout", "-H", "--header",
+            "-A", "--user-agent", "-p", "--port", "-w", "--write-out",
+            "-o", "--output", "-t", "--timeout", "-u", "--user",
+            "-b", "--cookie", "-c", "--cookie-jar", "-d", "--data",
+            "--data-raw", "--data-binary", "--data-urlencode", "--json",
+            "-e", "--referer", "-x", "--proxy", "-X", "--request",
+            "-T", "--upload-file", "-E", "--cert",
+            "--key", "--cacert", "--capath", "-z", "--time-cond",
+            "-r", "--range", "--limit-rate", "--retry",
+        })
+        _NETWORK_TOOLS = {"curl", "wget", "nmap", "nc", "ncat", "netcat",
+                          "ssh", "scp", "telnet", "ftp", "dig", "host",
+                          "nslookup", "traceroute", "tracepath", "ping",
+                          "openssl", "socat"}
+        _WRAPPER_CMDS = {"timeout", "sleep", "nice", "nohup", "watch",
+                         "time", "env", "sudo", "command", "exec"}
+        tokens = stripped.split()
+        in_network_cmd = False
+        skip_next = False
+        for raw_token in tokens:
+            low = raw_token.lower().rstrip(";,.")
+            # Track command boundaries
+            if low in {"&&", "||", ";", "|", "&"}:
+                in_network_cmd = False
+                skip_next = False
+                continue
+            if low in _NETWORK_TOOLS:
+                in_network_cmd = True
+                skip_next = False
+                continue
+            if low in _WRAPPER_CMDS:
+                skip_next = True  # skip the wrapper's argument
+                continue
+            if raw_token.startswith("-") and len(raw_token) > 1:
+                # Only set skip_next for flags that TAKE a value
+                base_flag = raw_token.split("=")[0]
+                if base_flag in _VALUE_FLAGS and "=" not in raw_token:
+                    skip_next = True
+                continue  # flags themselves are never IPv4 targets
+            if skip_next:
+                skip_next = False
+                continue
+            if not in_network_cmd:
+                continue  # only check tokens in network command context
+            # This token is a potential network target: check for non-standard IPv4
+            candidate = raw_token.rstrip(".,,;;")
+            # Strip /path suffix
+            if "/" in candidate and not candidate.startswith("/"):
+                candidate = candidate.split("/", 1)[0]
+            # Strip :port
+            host_candidate = candidate
+            if candidate.count(":") == 1 and ":" in candidate:
+                host_part, _, port_part = candidate.rpartition(":")
+                if port_part.isdigit():
+                    host_candidate = host_part
+            # Skip small decimal integers (flag values that aren't after known flags)
+            if host_candidate.isdigit() and int(host_candidate) < 16777216:
+                continue
+            # Skip canonical dotted-quads (handled by _IPV4 above)
+            segments = host_candidate.split(".")
+            if (len(segments) == 4
+                    and all(s.isdigit() for s in segments)
+                    and all(len(s) == 1 or not s.startswith("0") for s in segments)
+                    and all(0 <= int(s) <= 255 for s in segments)):
+                continue
+            norm = _normalize_ipv4(host_candidate)
+            if norm is not None and norm != host_candidate:
+                decision = self.authorize_host(norm, None, target=raw_token)
+                if not decision.allowed:
+                    return decision
         for cidr in _CIDR.findall(stripped):
             decision = self._authorize_cidr(cidr)
             if not decision.allowed:
@@ -537,7 +633,7 @@ class Scope:
             decision = self.authorize_host(str(ip), None, target=str(ip))
             if not decision.allowed:
                 return decision
-        for host, port in self._command_host_candidates(text):
+        for host, port in self._command_host_candidates(stripped):
             decision = self.authorize_host(host, port, target=host)
             if not decision.allowed:
                 return decision
@@ -787,7 +883,30 @@ class Scope:
             return dict(self._pinned)
 
     def acquire_slot(self, host: str) -> None:
+        """Rate-limit only: no semaphore (use slot() for concurrency capping)."""
         self._limiter.acquire(host)
+
+    def report_backoff(self, host: str, status_code: int) -> None:
+        """Tell the noise governor the target returned a rate-limit error."""
+        self._limiter.report_error(host, status_code)
+
+    def release_slot(self, host: str) -> None:
+        """Release the per-host in-flight semaphore (call after each request)."""
+        self._limiter.release(host)
+
+    @contextmanager
+    def slot(self, host: str):
+        """Context manager that guarantees the in-flight semaphore is released.
+
+        Use ``with ctx.scope.slot(host): ...`` for network operations that
+        want both rate limiting AND per-host concurrency capping. The
+        semaphore is guaranteed to be released via ``finally``.
+        """
+        self._limiter.acquire(host, with_semaphore=True)
+        try:
+            yield
+        finally:
+            self._limiter.release(host)
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -806,24 +925,267 @@ class Scope:
 
 
 class RateLimiter:
-    """Per-host token bucket, serialized with one lock."""
+    """Per-host token bucket with optional noise-governor controls (v0.8.0).
 
-    def __init__(self, max_rps: float) -> None:
+    When a noise profile is active, the limiter adds:
+    - ``max_burst``: allow up to N requests before the interval kicks in
+    - ``max_in_flight``: per-host semaphore capping concurrent requests
+    - ``jitter_ms``: random delay added to each wait (anti-fingerprinting)
+    - ``backoff_429_ms``: when the caller reports a 429/503, the host is
+      penalized with an extra cooldown before the next request
+    """
+    #: No-op profile when noise_profile is empty (classic behaviour).
+    _NO_OP = {"max_burst": 1, "max_in_flight": 0, "jitter_ms": 0.0, "backoff_429_ms": 0.0}
+
+    def __init__(self, max_rps: float, *, noise_profile: str = "") -> None:
         self.max_rps = max_rps
         self._lock = threading.Lock()
         self._next: dict[str, float] = {}
+        self._tokens: dict[str, float] = {}  # burst tokens per host
+        self._last_refill: dict[str, float] = {}  # last token refill time
+        self._semaphores: dict[str, threading.Semaphore] = {}
+        self._profile = self._NO_OP.copy()
+        # Apply the noise profile overrides if configured.
+        if noise_profile:
+            from ..config import NOISE_PROFILES
+            preset = NOISE_PROFILES.get(noise_profile)
+            if preset:
+                self.max_rps = preset.get("max_rps", max_rps)
+                self._profile = {
+                    "max_burst": int(preset.get("max_burst", 1)),
+                    "max_in_flight": int(preset.get("max_in_flight", 0)),
+                    "jitter_ms": float(preset.get("jitter_ms", 0.0)),
+                    "backoff_429_ms": float(preset.get("backoff_429_ms", 0.0)),
+                }
 
-    def acquire(self, host: str) -> None:
+    def acquire(self, host: str, *, with_semaphore: bool = False) -> None:
+        """Block until the rate limiter allows a request to *host*.
+
+        When ``with_semaphore=True`` (used by the ``slot()`` context manager),
+        also acquires the per-host in-flight semaphore. Regular
+        ``acquire_slot()`` callers get rate limiting only — no semaphore,
+        no leak, no deadlock.
+        """
         if self.max_rps <= 0:
             return
+        # In-flight cap: only when explicitly requested via slot().
+        if with_semaphore:
+            sem = self._get_semaphore(host)
+            if sem is not None:
+                sem.acquire()  # blocking; slot() guarantees release
+
         interval = 1.0 / self.max_rps
         with self._lock:
             now = time.monotonic()
-            next_at = self._next.get(host, 0.0)
-            wait = max(0.0, next_at - now)
-            self._next[host] = max(now, next_at) + interval
+            burst = self._profile["max_burst"]
+            if burst > 1:
+                # Token-bucket with burst: refill at max_rps, cap at burst.
+                # Also respect any backoff penalty recorded in self._next.
+                penalty = self._next.get(host, 0.0)
+                if penalty > now:
+                    # Backoff active: wait for the penalty to expire.
+                    self._tokens[host] = 0.0
+                    self._last_refill[host] = now
+                    wait = penalty - now
+                else:
+                    last = self._last_refill.get(host, now)
+                    elapsed = now - last
+                    tokens = self._tokens.get(host, float(burst))
+                    tokens = min(float(burst), tokens + elapsed / interval)
+                    if tokens >= 1.0:
+                        self._tokens[host] = tokens - 1.0
+                        self._last_refill[host] = now
+                        wait = 0.0
+                    else:
+                        self._tokens[host] = tokens
+                        self._last_refill[host] = now
+                        wait = (1.0 - tokens) * interval
+                        self._next[host] = now + wait
+            else:
+                # Classic sequential pacing.
+                next_at = self._next.get(host, 0.0)
+                wait = max(0.0, next_at - now)
+                self._next[host] = max(now, next_at) + interval
+
+        # Jitter: add a random delay to smooth the traffic pattern.
+        jitter = self._profile["jitter_ms"]
+        if jitter > 0:
+            import random
+            wait += random.uniform(0, jitter / 1000.0)
+
         if wait > 0:
             time.sleep(wait)
+
+    def release(self, host: str) -> None:
+        """Release the per-host in-flight semaphore (call after each request)."""
+        sem = self._semaphores.get(host)
+        if sem is not None:
+            try:
+                sem.release()
+            except ValueError:
+                pass  # already fully released
+
+    def report_error(self, host: str, status_code: int) -> None:
+        """Tell the limiter the target returned a rate-limit error (429/503)."""
+        if status_code in (429, 503) and self._profile["backoff_429_ms"] > 0:
+            with self._lock:
+                now = time.monotonic()
+                self._next[host] = max(self._next.get(host, 0.0), now + self._profile["backoff_429_ms"] / 1000.0)
+
+    def _get_semaphore(self, host: str) -> threading.Semaphore | None:
+        cap = self._profile["max_in_flight"]
+        if cap <= 0:
+            return None
+        with self._lock:
+            if host not in self._semaphores:
+                self._semaphores[host] = threading.BoundedSemaphore(cap)
+            return self._semaphores[host]
+
+
+#: curl/wget flags whose next token is a body VALUE (not a target).
+_CURL_BODY_FLAGS = frozenset({
+    "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode",
+    "--json", "--post-data", "-F", "--form",
+})
+
+
+def _strip_curl_body_values(command: str) -> str:
+    """Remove the VALUE tokens of curl/wget body-data flags, preserving targets.
+
+    Uses shlex tokenization to split the command, then drops the token that
+    immediately follows a body-data flag (or the =VALUE part of --data=VALUE).
+    On shlex failure, falls back to returning the original text unchanged
+    (fail-closed: better a false positive scope check than a silent bypass).
+    """
+    import shlex
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return command  # unparseable: keep everything (fail-closed for scope)
+    result_tokens: list[str] = []
+    skip_next = False
+    in_curl = False
+    for token in tokens:
+        low = token.lower()
+        if low in {"curl", "wget"}:
+            in_curl = True
+            skip_next = False  # new command: reset the body-value skip
+            result_tokens.append(token)
+            continue
+        if not in_curl:
+            result_tokens.append(token)
+            continue
+        if low in {"&&", ";", "|", "||", "&"}:
+            in_curl = False
+            skip_next = False  # v0.8.0: RESET on separators (prevents the
+                               # next command's URL from being swallowed)
+            result_tokens.append(token)
+            continue
+        if skip_next:
+            # This is the body VALUE: drop it entirely.
+            skip_next = False
+            continue
+        if low in _CURL_BODY_FLAGS:
+            # Drop BOTH the flag and its value — no dangling flags left.
+            skip_next = True
+            continue
+        # Handle --data=VALUE and --json=VALUE (equals-sign form)
+        matched_eq = False
+        for flag in _CURL_BODY_FLAGS:
+            if flag.startswith("--") and low.startswith(flag + "="):
+                matched_eq = True  # drop the whole --data=VALUE token
+                break
+        if matched_eq:
+            continue
+        result_tokens.append(token)
+    return " ".join(result_tokens)
+
+
+def _normalize_ipv4(raw: str) -> str | None:
+    """Decode non-standard IPv4 representations to dotted-quad (v0.8.0).
+
+    Handles:
+    - Short forms: ``127.1`` → ``127.0.0.1`` (RFC 6943)
+    - Octal: ``0177.0.0.1`` → ``127.0.0.1``
+    - Decimal integer: ``2130706433`` → ``127.0.0.1``
+    - Hexadecimal: ``0x7f000001`` → ``127.0.0.1``
+    - NAT64 embedded IPv4: ``64:ff9b::127.0.0.1`` → extracts the IPv4
+
+    Returns the canonical dotted-quad, or None if the input is not a
+    non-standard IPv4 representation.
+    """
+    import ipaddress
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    # NAT64 well-known prefix: 64:ff9b::/96 embeds an IPv4 in the low 32 bits.
+    # Also covers ::ffff:x.x.x.x (IPv4-mapped).
+    if ":" in text:
+        try:
+            addr = ipaddress.ip_address(text.lower())
+            if addr.version == 6:
+                # IPv4-mapped: ::ffff:x.x.x.x
+                if addr.ipv4_mapped:
+                    return str(addr.ipv4_mapped)
+                # NAT64: 64:ff9b::/96 — last 32 bits are the IPv4
+                # The /96 prefix means the top 96 bits are 0x0000000064ff9b00...
+                # Simpler check: the first 12 bytes (24 hex chars) start with 0000000064ff9b
+                raw = int(addr)
+                if (raw >> 96) == 0x64FF9B:  # /96 prefix: top 96 bits = 64:ff9b
+                    return str(ipaddress.ip_address(raw & 0xFFFFFFFF))
+        except ValueError:
+            pass
+    # Hexadecimal integer: 0x7f000001 (no dots — hex-per-segment has dots)
+    if text.lower().startswith("0x") and "." not in text and len(text) > 2:
+        try:
+            return str(ipaddress.ip_address(int(text, 16)))
+        except ValueError:
+            return None
+    # Pure decimal integer: 2130706433
+    if text.isdigit() and len(text) >= 3 and int(text) < 2**32:
+        try:
+            return str(ipaddress.ip_address(int(text)))
+        except ValueError:
+            return None
+    # Hex per-segment: 0x7f.0.0.1 (each segment parsed as hex)
+    if "." in text and any(seg.lower().startswith("0x") for seg in text.split(".")):
+        try:
+            vals = [int(seg, 16) if seg.lower().startswith("0x") else int(seg)
+                    for seg in text.split(".")]
+            if len(vals) == 4 and all(0 <= v <= 255 for v in vals):
+                return ".".join(str(v) for v in vals)
+        except ValueError:
+            pass
+
+    # Short form / octal: split on '.', fill in missing octets.
+    if "." in text:
+        parts = text.split(".")
+        if len(parts) <= 4:
+            try:
+                # Parse each part (decimal or octal with leading zero).
+                values = []
+                for part in parts:
+                    if not part:
+                        return None
+                    if len(part) > 1 and part.startswith("0") and not part.startswith("0."):
+                        values.append(int(part, 8))  # octal
+                    else:
+                        values.append(int(part))
+                if any(v > 255 for v in values):
+                    return None
+                # Use the OS parser (inet_aton) for correct short-form
+                # handling: "127.1" = 127.0.0.1, "0177.0.0.1" = 127.0.0.1.
+                import socket as _sock
+                try:
+                    packed = _sock.inet_aton(text)
+                    return _sock.inet_ntoa(packed)
+                except (OSError, _sock.error):
+                    return None
+                if len(values) == 4:
+                    return ".".join(str(v) for v in values)
+            except ValueError:
+                return None
+    return None
 
 
 def _split_host_port(pattern: str) -> tuple[str, int | None]:

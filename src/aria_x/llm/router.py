@@ -59,6 +59,79 @@ class ModelRouter:
         self.run_id = run_id
         self.provider = provider or build_provider(config.llm)
         self.calls = 0
+        self._tried_profiles: set[int] = set()  # ids of providers already tried
+        # v0.8.0 failover chain: build providers from named profiles.
+        self._chain: list[tuple[str, LLMProvider]] = []
+        self._chain_index = 0  # for rotate mode
+        self._build_chain()
+        # v0.8.0: if a chain is configured, start with the first profile.
+        if self._chain:
+            self.provider = self._chain[0][1]
+
+    def _build_chain(self) -> None:
+        """Build the ordered provider chain from llm.chain profile names."""
+        chain_names = list(getattr(self.llm, "chain", []) or [])
+        profiles = getattr(self.llm, "profiles", {}) or {}
+        if not chain_names or not profiles:
+            return  # no chain configured: single-provider classic mode
+        for name in chain_names:
+            profile = profiles.get(name)
+            if profile is None:
+                continue
+            # Handle raw dicts from TOML (not yet converted to LLMProfile).
+            if isinstance(profile, dict):
+                from ..config import LLMProfile
+                profile = LLMProfile(
+                    provider=str(profile.get("provider", "openai")),
+                    base_url=str(profile.get("base_url", "")),
+                    api_key=str(profile.get("api_key", "")),
+                    model=str(profile.get("model", "")))
+            # Build a provider from this profile's settings.
+            prof_config = LLMConfig(
+                provider=profile.provider,
+                base_url=profile.base_url,
+                api_key=profile.api_key,
+                model=profile.model,
+                timeout=self.llm.timeout,
+                max_retries=0,  # chain handles retries, not the provider
+                tool_mode=self.llm.tool_mode,
+                json_mode=self.llm.json_mode,
+                extra_headers=self.llm.extra_headers,
+                extra_body=self.llm.extra_body,
+            )
+            try:
+                self._chain.append((name, build_provider(prof_config)))
+            except Exception:
+                continue  # skip profiles that fail to instantiate
+
+    def _failover(self, exc: LLMError, tried: set[int] | None = None) -> bool:
+        """Try the next UNTRIED provider in the chain. Returns True if found.
+
+        Uses the *tried* set (per-call) to skip providers already attempted.
+        Returns False when all providers have been tried (prevents re-calling
+        the last node in a loop).
+        """
+        if not self._chain or len(self._chain) <= 1:
+            return False
+        tried = tried or set()
+        # Find the next provider NOT in the tried set.
+        for offset in range(1, len(self._chain)):
+            idx = (self._chain_index + offset) % len(self._chain)
+            if id(self._chain[idx][1]) not in tried:
+                self._chain_index = idx
+                name, provider = self._chain[idx]
+                self.provider = provider
+                self.llm.model = provider.model  # type: ignore[attr-defined]
+                is_400 = getattr(exc, "status", 0) == 400
+                if self.events is not None:
+                    self.events.emit(
+                        "llm.failover",
+                        project_id=self.project_id, run_id=self.run_id,
+                        data={"to_profile": name,
+                              "reason": "400_refusal" if is_400 else "error",
+                              "original_error": str(exc)[:200]})
+                return True
+        return False  # all providers tried: no fallback
 
     # ------------------------------------------------------------------
 
@@ -71,19 +144,31 @@ class ModelRouter:
              on_delta: Callable[[str], None] | None = None) -> LLMResponse:
         if self.budget is not None:
             self.budget.check_llm()
+        # Reset tried profiles for this call (fresh start per request).
+        self._tried_profiles.clear()
+        # v0.8.0: rotate the provider on every call if configured.
+        if getattr(self.llm, "rotate", False) and len(self._chain) > 1:
+            self._chain_index = (self._chain_index + 1) % len(self._chain)
+            self.provider = self._chain[self._chain_index][1]
         model = self.llm.model_for(role)
         # A per-role model is only honored when the provider instance allows it.
         if getattr(self.provider, "model", None) != model and role != "default" and self.llm.role_models:
             self._set_model(model)
 
-        attempts = max(0, int(self.llm.max_retries)) + 1
+        max_retries = max(0, int(self.llm.max_retries))
         last_error: LLMError | None = None
         started = time.monotonic()
-        for attempt in range(attempts):
+        # v0.8.0: outer loop over providers in the chain, inner retry per provider.
+        # When a provider fails, _failover() switches self.provider and we
+        # reset the retry counter to give the new provider a fresh start.
+        attempt = 0
+        providers_tried: set[int] = set()  # per-call, not shared across calls
+        while True:
             try:
                 stream_fn = getattr(self.provider, "chat_stream", None)
                 can_stream = (on_delta is not None and callable(stream_fn)
-                              and bool(getattr(self.provider, "supports_stream", lambda _t: False)(tools)))
+                              and bool(getattr(self.provider, "supports_stream",
+                                               lambda _t: False)(tools)))
                 if can_stream:
                     response = stream_fn(
                         messages, tools, on_delta=on_delta,
@@ -106,11 +191,38 @@ class ModelRouter:
             except LLMError as exc:
                 last_error = exc
                 retryable = bool(exc.details.get("retryable")) or exc.status in {408, 409, 425, 429, 500, 502, 503, 504, 529}
-                if attempt + 1 >= attempts or not retryable:
-                    raise
+                # 400 safety refusal: check for known refusal keywords.
+                is_safety_refusal = False
+                if getattr(exc, "status", 0) == 400:
+                    error_text = str(exc).lower()
+                    is_safety_refusal = any(marker in error_text for marker in (
+                        "content_filter", "content_policy", "cyber_policy",
+                        "safety", "refusal", "moderation", "inappropriate"))
+                # Determine if we should failover to the next provider.
+                should_failover = False
+                if is_safety_refusal:
+                    should_failover = True  # always try the next provider on safety refusal
+                elif retryable and attempt >= max_retries:
+                    should_failover = True  # local retries exhausted
+                elif not retryable and not is_safety_refusal:
+                    should_failover = False  # hard error: don't try other providers
+
+                if should_failover and id(self.provider) not in providers_tried:
+                    providers_tried.add(id(self.provider))
+                    if self._failover(exc, providers_tried):
+                        attempt = 0  # reset retries for the new provider
+                        continue  # while True: try the new provider
+
+                if not retryable:
+                    raise  # hard error (incl. 400 safety refusal with no fallback)
+
+                if attempt >= max_retries:
+                    raise  # all retries exhausted, no more providers
+
                 time.sleep(min(8.0, 0.6 * (2 ** attempt)))
-            except Exception as exc:  # provider adapters should wrap, but stay resilient
-                raise LLMError(f"{type(exc).__name__}: {exc}", provider=getattr(self.provider, "name", "?")) from exc
+                attempt += 1
+            except Exception as exc:  # provider adapters should wrap, but stay safe
+                raise LLMError(f"{type(exc).__name__}: {exc}", provider=getattr(self.provider, "name", "?"))
         raise last_error or LLMError("model call failed", provider=getattr(self.provider, "name", "?"))
 
     def json(self, role: str, messages: Sequence[ChatMessage], schema: dict[str, Any] | None = None,

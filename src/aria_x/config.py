@@ -47,6 +47,45 @@ _REDACTED_EXPORT_KEY = "_redacted_export"
 # ---------------------------------------------------------------------------
 
 
+#: v0.8.0 noise governor presets. Each preset overrides scope.max_rps
+#: and adds burst/in-flight/jitter/backoff parameters to the RateLimiter.
+NOISE_PROFILES: dict[str, dict[str, float]] = {
+    # Quiet: slow, low-concurrency, polite jitter — for sensitive targets.
+    "quiet":      {"max_rps": 1.0, "max_burst": 1, "max_in_flight": 2,
+                   "jitter_ms": 500.0, "backoff_429_ms": 10_000.0},
+    # Balanced: the default feel of a careful human tester.
+    "balanced":   {"max_rps": 3.0, "max_burst": 3, "max_in_flight": 4,
+                   "jitter_ms": 200.0, "backoff_429_ms": 5_000.0},
+    # Aggressive: fast enumeration, for isolated labs that can take it.
+    "aggressive": {"max_rps": 10.0, "max_burst": 10, "max_in_flight": 8,
+                    "jitter_ms": 0.0, "backoff_429_ms": 1_000.0},
+}
+
+
+@dataclass(slots=True)
+class LLMProfile:
+    """A named LLM provider configuration for the failover chain (v0.8.0).
+
+    Each profile is a complete provider setup: its own base_url, api_key
+    and model. Profiles are referenced by name in ``llm.chain``.
+    """
+    provider: str = "openai"            # openai | anthropic | ollama
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
+
+    def resolved_base_url(self) -> str:
+        url = normalize_base_url(self.base_url)
+        if not url:
+            if self.provider == "openai":
+                url = "https://api.openai.com/v1"
+            elif self.provider == "anthropic":
+                url = "https://api.anthropic.com"
+            elif self.provider == "ollama":
+                url = "http://127.0.0.1:11434/v1"
+        return url
+
+
 @dataclass(slots=True)
 class LLMConfig:
     provider: str = "mock"              # mock | scenario | openai | anthropic | ollama
@@ -63,6 +102,12 @@ class LLMConfig:
     extra_headers: dict[str, str] = field(default_factory=dict)
     extra_body: dict[str, Any] = field(default_factory=dict)
     scenario: str = ""                  # scenario provider script name/path
+    # v0.8.0 multi-profile failover chain: named profiles in priority order.
+    # On 429/5xx/timeout the router falls to the next; on a 400 safety
+    # refusal it also falls but does NOT decrement the first profile's health.
+    profiles: dict[str, LLMProfile] = field(default_factory=dict)
+    chain: list[str] = field(default_factory=list)   # ordered profile names
+    rotate: bool = False                # true: round-robin workers across the chain
 
     def resolved_base_url(self) -> str:
         url = normalize_base_url(self.base_url)
@@ -115,12 +160,23 @@ class ScopeConfig:
     ports: list[int] = field(default_factory=lambda: [21, 22, 25, 53, 80, 110, 143, 443, 445,
                                                       3306, 3389, 5432, 6379, 8000, 8080, 8443, 8888, 9000])
     max_ports: int = 200
+    # v0.8.0 noise governor: quiet/balanced/aggressive presets that override
+    # max_rps and add per-host burst/in-flight/jitter/backoff controls.
+    # An empty string (default) uses the classic max_rps-only behaviour.
+    noise_profile: str = ""
     notes: str = ""
 
 
 @dataclass(slots=True)
 class SafetyConfig:
     approval: str = "auto"              # auto | ask | deny
+    # v0.8.0 fine-grained approval rules: an ordered list of match/action
+    # pairs evaluated before the blanket approval mode. Each rule is a dict
+    # with "match" (tool:<name> | regex:<pattern> | argv:<prefix>) and
+    # "action" ("allow" | "ask" | "deny") and optional "name" for audit.
+    # The FIRST matching rule wins; if none match, the blanket mode applies.
+    # Rules with action "allow" cannot override a "critical" risk tool.
+    approval_rules: list[dict[str, str]] = field(default_factory=list)
     block_destructive: bool = True
     extra_blocked_patterns: list[str] = field(default_factory=list)
     redact_secrets: bool = True
@@ -272,6 +328,8 @@ class AriaXConfig:
             raise ConfigError(f"unsupported sandbox.backend '{self.sandbox.backend}'")
         if self.safety.approval not in {"auto", "ask", "deny"}:
             raise ConfigError("safety.approval must be auto|ask|deny")
+        if self.scope.noise_profile and self.scope.noise_profile not in NOISE_PROFILES:
+            raise ConfigError(f"scope.noise_profile must be one of {sorted(NOISE_PROFILES)} or empty")
         if self.budget.max_concurrency < 1:
             raise ConfigError("budget.max_concurrency must be >= 1")
         if self.scope.ports and self.scope.max_ports < len(self.scope.ports):
@@ -337,11 +395,13 @@ class AriaXConfig:
                 "allow_private": bool(self.scope.allow_private),
                 "allow_loopback": bool(self.scope.allow_loopback),
                 "max_rps": self.scope.max_rps,
+                "noise_profile": str(self.scope.noise_profile),
                 "ports": list(self.scope.ports),
                 "max_ports": self.scope.max_ports,
             },
             "safety": {
                 "approval": str(self.safety.approval),
+                "approval_rules": list(self.safety.approval_rules),
                 "block_destructive": bool(self.safety.block_destructive),
                 "extra_blocked_patterns": list(self.safety.extra_blocked_patterns),
                 "redact_secrets": bool(self.safety.redact_secrets),

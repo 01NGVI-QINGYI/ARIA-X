@@ -21,7 +21,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.8.0-orange">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.8.5-orange">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
@@ -62,7 +62,7 @@ ARIA-X は **ARTEX、Cairn、PentAGI** の設計思想を取り入れ、標準�
 - **デュアルグラフによる状態管理**：探索ノード・エッジと資産・アンカーを SQLite に保存し、事実・仮説・発見事項を追跡します。
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
 - **役割別マルチエージェント構成**：Planner、Bootstrap、Worker、Reporter と、`researcher` / `coder` / `adviser` / `memorist` の専門エージェントを分離します。
-- **31 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
+- **32 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
 - **ローカル Web コンソール（v0.7.0）**：標準では `127.0.0.1:8787` にバインドし、外部 CDN ゼロでライト／ダーク両テーマの 3 カラム UI、SSE ライブ指揮ドロワー、カバレッジ＆攻撃チェーン画面、直ズーム探索グラフ、左サイドバーの「Import AI」モデル設定および Web 再開機能を提供します。ブラウザ言語から `English` / `简体中文` / `日本語` を自動判定し、左下コントロールで切替可能です（表示ラベルのみ切替、レポート本文は維持）。
 - **AD 拡張・多段攻撃チェーン・資格情報検証（v0.6.0）**：`ad_scan` に LDAP 匿名バインドと Kerberos 88 検証を追加し、`import_impacket`（secretsdump / getuserspns・ハッシュはマスク）、三重ゲート `credential_test`、多段攻撃チェーン合成、階層型ブラックボード圧縮、および第 1 段階 Prompt Injection マーカー検出（`safety.injection_markers`）を実装しました。
 - **AD 探索・Loot パイプライン・ターミナル範囲認可（v0.5.0–v0.5.1）**：`ad_scan`（SMB）の CIDR 単位 fail-closed 認可、高精度資格情報パターン（JWT / GitLab / Slack / Google 等）の自動 Loot 通知（値は永続化しない・操作者指示優先）、カバレッジ認識計画、およびターミナル CIDR／範囲チェックを備えます。
@@ -148,7 +148,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 構成、状態モデル、API |
 | [docs/FUSION.md](docs/FUSION.md) | 参考プロジェクトとの対応関係 |
-| [docs/TOOLS.md](docs/TOOLS.md) | 31 ツールの仕様とリスク |
+| [docs/TOOLS.md](docs/TOOLS.md) | 32 ツールの仕様とリスク |
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
@@ -161,5 +161,5 @@ ARIA-X は **AGPL-3.0-or-later** で公開されています。詳細は [LICENS
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.8.0 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
+  <sub>ARIA-X v0.8.5 · AGPL-3.0-or-later · 01NGVI-QINGYI · ローカルの隔離環境での学習・研究向け</sub>
 </p>

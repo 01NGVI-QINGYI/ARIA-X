@@ -21,8 +21,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-525%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.8.0-orange">
+  <img alt="tests" src="https://img.shields.io/badge/tests-538%20passing-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.8.5-orange">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
@@ -153,7 +153,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 | `aria-x run --goal ...` | 按配置与目标无头运行一次验证任务 |
 | `aria-x run --resume [RUN_ID]` | 断点续跑（崩溃/预算耗尽/取消后保留 run id 与已花预算继续） |
 | `aria-x serve [--open]` | 启动本地 Web 控制台（默认绑定 `127.0.0.1:8787`） |
-| `aria-x doctor [--llm]` / `tools [--json]` | 环境与模型自检 / 列出全部 31 个内置工具、风险与 Scope 要求 |
+| `aria-x doctor [--llm]` / `tools [--json]` | 环境与模型自检 / 列出全部 32 个内置工具、风险与 Scope 要求 |
 | `aria-x projects / graph / report / export` | 查询项目、图摘要、报告路径（支持 `report <run_id>`、`report --project-id <id>`，只读 SQLite）或导出 JSON |
 
 全局参数：`-c/--config <path>`、`--version`；退出码：`0` 完成、`1` 未完成、`2` 配置/参数错误、`130` 人工中断。
@@ -239,7 +239,7 @@ retry_failed_tasks = 1
 
 </details>
 
-## 内置工具目录（31 个）
+## 内置工具目录（32 个）
 
 | 类别 | 工具名称 | 风险与安全约束 |
 | :--- | :--- | :--- |
@@ -309,13 +309,13 @@ projects ── runs ── tasks
 **Docker 运行与测试验证门**（镜像仅含标准库核心；Compose 启动强制要求非空 `ARIA_X_AUTH_TOKEN`，详见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)）：
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.8.0 .
+docker build -f docker/Dockerfile -t aria-x:0.8.5 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
-  -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.8.0
+  -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.8.5
 
-bash scripts/verify.sh          # 运行全部 525 个单元测试 + 离线端到端 demo（无需网络与 API Key）
+bash scripts/verify.sh          # 运行全部 538 个单元测试 + 离线端到端 demo（无需网络与 API Key）
 bash scripts/dev.sh test        # 仅运行单元测试 · bash scripts/dev.sh doctor（环境自检）
 ```
 
@@ -337,7 +337,7 @@ ARIA-X/
 ├── aria-x                     # 免安装启动器（自动定位 Python 并设置 PYTHONPATH）
 ├── pyproject.toml             # 包元数据配置（无第三方运行时依赖）
 ├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 个内置工具) / llm / memory / report / server / web
-├── tests/                     # 525 个单元与集成测试
+├── tests/                     # 538 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板
 └── docs/                      # 架构、融合映射、工具手册、安全模型、部署与路线图
@@ -359,5 +359,5 @@ ARIA-X/
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.8.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
+  <sub>ARIA-X v0.8.5 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · 仅限本地隔离环境学习与研究</sub>
 </p>

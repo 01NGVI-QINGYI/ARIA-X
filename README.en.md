@@ -21,8 +21,8 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-standard%20library%20only-2ea44f">
-  <img alt="tests" src="https://img.shields.io/badge/tests-525%20passing-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.8.0-orange">
+  <img alt="tests" src="https://img.shields.io/badge/tests-538%20passing-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.8.5-orange">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-205cc4"></a>
 </p>
 
@@ -153,7 +153,7 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 | `aria-x run --goal ...` | Run a headless verification session with the configured scope and goal |
 | `aria-x run --resume [RUN_ID]` | Resume an interrupted/budget-exhausted run (keeps run id and spent budget) |
 | `aria-x serve [--open]` | Start the local Web Console (`127.0.0.1:8787` by default) |
-| `aria-x doctor [--llm]` / `tools [--json]` | Run diagnostics / list all 31 built-in tools with risk levels and Scope requirements |
+| `aria-x doctor [--llm]` / `tools [--json]` | Run diagnostics / list all 32 built-in tools with risk levels and Scope requirements |
 | `aria-x projects / graph / report / export` | Inspect projects, graph summaries, reports (`report <run_id>`, `report --project-id <id>`, read-only SQLite), or JSON exports |
 
 Global flags: `-c/--config <path>`, `--version`. Exit codes: `0` success, `1` incomplete, `2` config/argument error, `130` interrupted.
@@ -241,7 +241,7 @@ retry_failed_tasks = 1
 
 ---
 
-## Built-in Tool Catalog (31 Tools)
+## Built-in Tool Catalog (32 Tools)
 
 | Category | Tools | Risk & Safeguards |
 | :--- | :--- | :--- |
@@ -311,13 +311,13 @@ projects ── runs ── tasks
 **Docker & Verification Suite** (image packages stdlib core only; Compose requires non-empty `ARIA_X_AUTH_TOKEN`, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 
 ```bash
-docker build -f docker/Dockerfile -t aria-x:0.8.0 .
+docker build -f docker/Dockerfile -t aria-x:0.8.5 .
 mkdir -p data runs
 docker run --rm -p 127.0.0.1:8787:8787 --user "$(id -u):$(id -g)" \
   -e ARIA_X_AUTH_TOKEN="$(openssl rand -hex 16)" \
-  -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.8.0
+  -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" aria-x:0.8.5
 
-bash scripts/verify.sh          # runs all 525 unit tests + offline end-to-end demo (no network or API key)
+bash scripts/verify.sh          # runs all 538 unit tests + offline end-to-end demo (no network or API key)
 bash scripts/dev.sh test        # unit tests only · bash scripts/dev.sh doctor (environment diagnostics)
 ```
 
@@ -339,7 +339,7 @@ ARIA-X/
 ├── aria-x                     # no-install launcher (locates Python and sets PYTHONPATH)
 ├── pyproject.toml             # package metadata (zero runtime dependencies)
 ├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 built-in tools) / llm / memory / report / server / web
-├── tests/                     # 525 unit and integration tests
+├── tests/                     # 538 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files
 └── docs/                      # architecture, fusion mapping, tools, security, deployment, roadmap
@@ -361,5 +361,5 @@ ARIA-X/
 ---
 
 <p align="center">
-  <sub>ARIA-X v0.8.0 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
+  <sub>ARIA-X v0.8.5 · AGPL-3.0-or-later · Project by 01NGVI-QINGYI · Local, isolated study and research only</sub>
 </p>

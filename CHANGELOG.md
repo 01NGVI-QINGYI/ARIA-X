@@ -3,6 +3,38 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.8.5] — 2026-12-27
+
+### Added
+
+- **Worker debrief contract** (full wiring): the worker's final JSON now includes
+  `falsified_claims` (disproved hypotheses), `observed_deltas` (non-exploitable
+  anomalies), and `adjacent_pivots` (promising untested directions). The
+  orchestrator extracts these fields and creates `hint` nodes (source=debrief)
+  that appear in the planner context as a `## DEBRIEF` section — so the planner
+  does not re-verify dead ends.
+- **`diff_identity` tool (#32)**: dual-session identity comparison for IDOR/BOLA
+  verification. Compares two saved evidence files (from different named sessions
+  on the same URL) — ZERO network traffic. Reports request equivalence, credential
+  difference (yes/no, never values), status code match, body identity (JSON
+  key-insensitive), and changed top-level field names. Creates a high-severity
+  finding when escalation is confirmed. Verdicts: `confirmed_escalation`,
+  `potential_idor` (baseline denied, comparison succeeded),
+  `identical_responses`, `differences_not_exploitable`.
+- **http_request in-flight concurrency capping**: the noise governor's
+  `max_in_flight` semaphore is now acquired and released by http_request
+  (try/finally), enabling per-host concurrent request limits when a
+  `noise_profile` is active.
+
+### Changed
+
+- `test_critical_cannot_be_allowed_by_rule` now has real `_enforce_approval`
+  assertions (previously a 0-assertion shell test).
+- `curl -H 'Accept-Version: 1.2'` no longer false-positives as a public IP
+  (shlex.quote preserves token boundaries in `_strip_curl_body_values`).
+
+- Tool catalog 31 → 32. Test count: 525 → 538.
+
 ## [0.8.0] — 2026-12-22
 
 ### Added

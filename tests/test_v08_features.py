@@ -259,15 +259,54 @@ class ApprovalRulesTests(unittest.TestCase):
         self.assertEqual(name, "deny-http")
 
     def test_critical_cannot_be_allowed_by_rule(self):
-        """A rule with action 'allow' must NOT override a critical-risk tool."""
+        """A rule with action 'allow' must NOT override a critical-risk tool.
+        The critical tool must still require approval even when an
+        allow-all rule exists."""
+        from aria_x.tools.base import Tool, ToolSpec, _enforce_approval, ApprovalDenied
+        from aria_x.errors import ApprovalDenied as _AD
+        import tempfile
+        from aria_x.models import Project
+        from aria_x.store import Store
+        from aria_x.events import EventBus
+        from aria_x.tools.sandbox import MockSandbox
+
         rules = [{"match": "regex:.*", "action": "allow", "name": "allow-all"}]
         config = AriaXConfig()
         config.safety = SafetyConfig(approval="ask", approval_rules=rules)
-        # credential_test is critical-risk
         config.scope = ScopeConfig(authorized=True, targets=["127.0.0.1"])
-        # The rule says "allow all" but credential_test is critical:
-        # the rule should NOT auto-allow it.
-        # This is tested via the _enforce_approval logic in integration.
+
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            workdir = Path(tmp.name) / "w"
+            workdir.mkdir()
+            project = Project.new("t", "g")
+            store = Store(":memory:")
+            store.create_project(project)
+            ctx = ToolContext(project=project, run_id="r", task_id="t",
+                              agent="a", role="worker", store=store,
+                              config=config, events=EventBus(),
+                              scope=Scope(config.scope),
+                              sandbox=MockSandbox(config.sandbox, workdir),
+                              workdir=workdir)
+            # Build a critical-risk tool
+            spec = ToolSpec(name="test_critical", description="t",
+                            parameters={"type": "object", "properties": {}},
+                            risk="critical")
+            from dataclasses import dataclass
+            @dataclass
+            class _FakeTool:
+                spec: ToolSpec
+            tool = _FakeTool(spec=spec)
+
+            # With approval="ask" and an allow-all rule, the critical tool
+            # must STILL require approval (the rule cannot override it).
+            # With no approver attached, it must fail-closed.
+            ctx.request_approval = None
+            with self.assertRaises((ApprovalDenied, _AD)):
+                _enforce_approval(tool, {}, ctx)
+        finally:
+            store.close()
+            tmp.cleanup()
 
 
 class ScopeIPv4NormalizationTests(unittest.TestCase):

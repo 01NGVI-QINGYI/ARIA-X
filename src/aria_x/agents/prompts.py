@@ -198,6 +198,22 @@ WORKER_SCHEMA: dict[str, Any] = {
         },
         "goal_proven": {"type": "boolean"},
         "summary": {"type": "string"},
+        # v0.8.5 debrief: structured intelligence for the planner.
+        "falsified_claims": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Hypotheses tested and DISPROVED — so the planner does not re-verify dead ends.",
+        },
+        "observed_deltas": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Anomalies noticed but not exploitable — may matter later.",
+        },
+        "adjacent_pivots": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Promising untested directions you noticed during this intent.",
+        },
     },
 }
 
@@ -272,6 +288,14 @@ Work only this intent. Use tools to obtain real evidence. Then return the worker
 - goal_proven: true only if the engagement goal is directly demonstrated.
 
 Write the fact/finding narrative in {('Simplified Chinese' if (language or '').lower().startswith('zh') else 'English')}.
+
+# DEBRIEF (v0.8.5)
+Additionally include these three arrays in the SAME JSON object:
+- falsified_claims: hypotheses you tested and DISPROVED.
+- observed_deltas: differences from expected behavior that were not exploitable but might matter later.
+- adjacent_pivots: the most promising untested directions you noticed.
+
+Keep each entry under 120 characters. Omit arrays you have nothing for.
 """
 
 

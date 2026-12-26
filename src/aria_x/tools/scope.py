@@ -563,7 +563,16 @@ class Scope:
                           "openssl", "socat"}
         _WRAPPER_CMDS = {"timeout", "sleep", "nice", "nohup", "watch",
                          "time", "env", "sudo", "command", "exec"}
-        tokens = stripped.split()
+        # Use shlex.split to preserve quote boundaries (e.g. -H 'X-Api: val')
+        # Use shlex with punctuation_chars=True so that ; && || are
+        # treated as separate tokens even without surrounding spaces.
+        import shlex as _shlex_mod
+        try:
+            _lx = _shlex_mod.shlex(stripped, posix=True, punctuation_chars=True)
+            _lx.whitespace_split = True
+            tokens = list(_lx)
+        except (ValueError, StopIteration):
+            tokens = stripped.split()  # fallback: plain split
         in_network_cmd = False
         skip_next = False
         for raw_token in tokens:
@@ -1098,7 +1107,11 @@ def _strip_curl_body_values(command: str) -> str:
         if matched_eq:
             continue
         result_tokens.append(token)
-    return " ".join(result_tokens)
+    # Use shlex.quote to preserve token boundaries (prevents values with
+    # spaces from being split, e.g. -H 'Accept-Version: 1.2').
+    import shlex as _shlex
+    return " ".join(_shlex.quote(tok) if " " in tok or "'" in tok or '"' in tok
+                    else tok for tok in result_tokens)
 
 
 def _normalize_ipv4(raw: str) -> str | None:

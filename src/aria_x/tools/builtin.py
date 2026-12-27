@@ -12,7 +12,7 @@ registry itself always exposes the full catalog.
 
 from __future__ import annotations
 
-from . import ad, credtest, idiff, impacket, importers, knowledge, net, session, terminal
+from . import ad, credtest, idiff, impacket, importers, knowledge, net, notify, race, replay, session, terminal
 from .base import ToolContext, ToolRegistry
 
 #: Exact tool names promised by the contracts document (§4).
@@ -21,6 +21,7 @@ TOOL_NAMES: tuple[str, ...] = (
     "session_list", "file_read", "file_write", "file_list",
     "http_request", "dns_lookup", "port_scan", "tls_probe", "web_probe", "web_search",
     "import_scan", "import_impacket", "ad_scan", "credential_test", "diff_identity",
+    "race_http", "notify_findings", "http_replay",
     "add_fact", "add_finding", "add_asset", "anchor_node", "graph_query", "search_traces",
     "memory_store", "memory_search", "todo_update", "prove_goal",
     "delegate_specialist", "scope_check",
@@ -49,6 +50,9 @@ def build_registry(ctx: ToolContext | None = None) -> ToolRegistry:
     impacket.register(registry)
     credtest.register(registry)
     idiff.register(registry)
+    race.register(registry)
+    notify.register(registry)
+    replay.register(registry)
     knowledge.register(registry)
     return registry
 

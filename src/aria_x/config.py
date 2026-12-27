@@ -191,6 +191,10 @@ class SafetyConfig:
     credential_testing: bool = False
     # v0.6.0: flag prompt-injection indicators in tool output as caution facts.
     injection_markers: bool = True
+    # v0.9.0: webhook notification (feishu/dingtalk/wecom/slack/telegram/generic)
+    notify_webhook_url: str = ""
+    notify_provider: str = "generic"
+    notify_chat_id: str = ""
     note: str = ""
 
 
@@ -410,6 +414,8 @@ class AriaXConfig:
                 "loot_hints": bool(self.safety.loot_hints),
                 "credential_testing": bool(self.safety.credential_testing),
                 "injection_markers": bool(self.safety.injection_markers),
+                "notify_webhook_url": "[SET]" if self.safety.notify_webhook_url else "",
+                "notify_provider": str(self.safety.notify_provider),
             },
             "server": {
                 "host": str(self.server.host),

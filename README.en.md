@@ -27,13 +27,13 @@
 </p>
 
 <p align="center">
-  <strong>▶ Live Interactive Demo (GitHub Pages): <a href="https://01ngvi-qingyi.github.io/ARIA-X/">Launch ARIA-X v0.7.0 Web Console →</a></strong><br>
+  <strong>▶ Live Interactive Demo (GitHub Pages): <a href="https://01ngvi-qingyi.github.io/ARIA-X/">Launch ARIA-X v0.9.0 Web Console →</a></strong><br>
   <sub>Browser-only sandbox · synthetic lab data · live simulated run, zoomable graph, approvals, Import AI, Light/Dark &amp; en/zh/ja</sub>
 </p>
 
 <p align="center">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
-    <img src="assets/console-overview.png" alt="ARIA-X v0.7.0 local Web Console overview (Light theme) — click to launch live interactive demo" width="100%">
+    <img src="assets/console-overview.png" alt="ARIA-X v0.9.0 local Web Console overview (Light theme) — click to launch live interactive demo" width="100%">
   </a>
 </p>
 <p align="center">
@@ -92,6 +92,8 @@ ARIA-X combines context-aware agent reasoning with explicit state, execution pol
 - **Zero-Dependency & Offline Verifiable**: Pure CPython 3.11+ standard library (no `pip install` needed). `./aria-x demo` launches a local teaching target on `127.0.0.1` with zero API key or internet access and completes the full `Planner → Worker → Finding → Report` loop deterministically.
 - **Multi-Provider LLM Routing & Deterministic Doubles**: Native OpenAI-compatible (DeepSeek, GLM, MiniMax, vLLM, Ollama, OpenRouter) and Anthropic clients, per-role model overrides (`[llm.role_models]`), plus `mock` and `scenario` test doubles.
 - **Enforced Scope, Sandboxes & Approval Gate**: Network tools call `Scope.require_url/require_host` before sending packets (exact hosts, wildcards, CIDRs, dash ranges, `host:port`, URL prefixes, `deny` precedence, per-host rate limits, hop-by-hop redirect re-auth, per-request DNS pinning); supports `local` / `docker` / `mock` sandboxes and `auto` / `ask` / `deny` approval modes.
+- **Race Testing, Evidence Replay & Alert Notifications (v0.9.0)**: `race_http` dispatches 2–20 `threading.Barrier`-synchronized requests and groups response skeletons to detect TOCTOU races; `http_replay` delegates to the guarded HTTP transport stack to replay saved evidence (stripping `[REDACTED]` credentials with optional named session cookies); `notify_findings` sends redacted alerts to Feishu/DingTalk/WeCom/Slack/Telegram/generic webhooks (stdlib-only, blocking internal/metadata SSRF).
+- **Reliability Control Plane, Worker Debrief & Dual-Session IDOR Diff (v0.8.0–v0.8.5)**: Noise governor (`scope.noise_profile = quiet|balanced|aggressive` with burst/jitter/429-503 backoff and `http_request` in-flight capping), multi-profile LLM failover chain with 400 safety-refusal switching, 3-strike identical-args fail-loop circuit breaker, fine-grained `safety.approval_rules` (`tool:`/`regex:`/`argv:`), non-standard IPv4 normalization with `curl -d`/`-H` false-positive fixes, persistent Worker Debrief across planner rounds, and offline dual-session `diff_identity`.
 - **Redesigned Light & Dark Three-Column Offline Console (v0.7.0)**: Native HTML/CSS/JS SPA (zero CDN, bound to `127.0.0.1:8787` by default with optional Bearer auth), featuring browser language auto-detection (`zh-CN` / `ja` / `en`) and bottom-left language/theme switches, left-sidebar `Import AI` runtime modal (DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock presets with memory-only API keys), Coverage & Attack Chains view, direct-zoom Exploration Graph, live SSE tactical drawer (Approval Queue + Human Hint), and web checkpoint resume.
 - **AD Suite Continuation, Attack Chains & Opt-in Credential Testing (v0.6.0)**: `ad_scan` adds LDAP anonymous bind and Kerberos port 88 probing; `import_impacket` ingests `secretsdump`/`getuserspns` with zero network traffic and redacted hashes; `credential_test` enforces triple gating (config flag + `ask` approval + 5-failure lockout); reports compose multi-hop attack chains; tiered blackboard compaction and phase-1 prompt-injection markers (`safety.injection_markers`).
 - **AD Probing, Loot Pipeline & Terminal Range Auth (v0.5.0–v0.5.1)**: `ad_scan` runs netexec SMB enumeration with fail-closed per-address CIDR authorization; the Loot pipeline detects high-precision credential shapes (JWT / GitLab / Slack / Google / API keys) in tool OUTPUT and emits a fact + hint (values never stored; operator hints outrank automated ones); coverage-aware planning and terminal CIDR/dash-range scope checks.
@@ -104,7 +106,7 @@ ARIA-X combines context-aware agent reasoning with explicit state, execution pol
 ## Architecture & Main Loop
 
 <p align="center">
-  <img src="assets/architecture.svg" alt="ARIA-X v0.7.0 architecture and main loop" width="100%">
+  <img src="assets/architecture.svg" alt="ARIA-X v0.9.0 architecture and main loop" width="100%">
 </p>
 
 Each run follows the `bootstrap → reason → dispatch → worker → persist → report` main loop ([orchestrator.py](src/aria_x/engine/orchestrator.py)), bounded by budgets, timeouts, and idle guards, with audit logs and JSONL events written on `persist`.
@@ -179,6 +181,7 @@ deny = []                     # deny rules take precedence over targets
 allow_private = true
 allow_loopback = true
 max_rps = 3.0
+# noise_profile = "balanced"  # optional: quiet | balanced | aggressive (burst/in-flight/jitter/429-503 backoff)
 
 [llm]
 provider = "openai"           # mock | scenario | openai | anthropic | ollama
@@ -196,6 +199,13 @@ tool_mode = "auto"            # auto | native | prompt
 # Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com", model = "claude-sonnet-5-5"
 # OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1", model = "gpt-6.3-astra"
 # Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1", model = "qwen4" (local, no API key)
+# Multi-profile failover chain (v0.8.0, optional):
+# chain = ["primary", "backup"]
+# rotate = false
+# [llm.profiles.primary]
+# provider = "openai"
+# base_url = "https://api.deepseek.com/v1"
+# model = "deepseek-flash"
 
 [budget]
 max_seconds = 1800
@@ -224,6 +234,9 @@ injection_markers = true      # phase-1 prompt-injection heuristic markers on to
 credential_testing = false    # requires BOTH this flag and approval = "ask" to enable credential_test
 allow_public_targets = true   # false refuses public targets (fail-closed)
 max_command_seconds = 120
+# approval_rules = [{ match = "argv:nmap", action = "allow", name = "allow-recon" }]
+# notify_provider = "feishu"    # feishu | dingtalk | wecom | slack | telegram | generic
+# notify_webhook_url = ""       # https:// only (or localhost http://); payloads redacted before send
 
 [server]
 host = "127.0.0.1"
@@ -247,13 +260,13 @@ retry_failed_tasks = 1
 | :--- | :--- | :--- |
 | **Terminal & Files** | `terminal_exec` (high), `file_read` (medium), `file_write` (high), `file_list` (low) | Sandbox isolation + workdir path jail + command-policy & CIDR/range checks |
 | **Interactive Sessions (PTY)** | `session_open` (high), `session_send` (high), `session_read`, `session_close`, `session_list` | Guarded interactive terminal under Scope & command policy (max 4 concurrent) |
-| **Scoped Network** | `http_request`, `dns_lookup`, `port_scan` (high), `tls_probe`, `web_probe` | Mandatory per-call `Scope` allowlist, rate limit, redirect re-auth & DNS pin |
-| **Scan & Offline Ingestion** | `import_scan` (medium), `import_impacket` (medium) | Parses nmap/nuclei/ffuf & Impacket output; zero network traffic, hashes redacted |
+| **Scoped Network** | `http_request`, `dns_lookup`, `port_scan` (high), `tls_probe`, `web_probe`, `race_http` (medium), `http_replay` (medium) | Mandatory per-call `Scope` allowlist, rate limit, redirect re-auth & DNS pin |
+| **Scan & Offline Ingestion** | `import_scan` (medium), `import_impacket` (medium), `diff_identity` (low) | Parses nmap/nuclei/ffuf & Impacket output, dual-session IDOR diff; zero network traffic, hashes redacted |
 | **AD / Internal & Credentials** | `ad_scan` (high), `credential_test` (critical, opt-in) | `ad_scan` (SMB/LDAP/Kerberos) per-address fail-closed; `credential_test` triple-gated |
 | **External Research** | `web_search` | Public documentation only; never contacts target hosts |
 | **Blackboard & Graph** | `add_fact`, `add_finding`, `add_asset`, `anchor_node`, `graph_query` | Writes structured nodes, edges, asset anchors, and evidence |
 | **Planning & Memory** | `todo_update`, `search_traces`, `memory_store`, `memory_search` | Cross-wakeup plan tracking and zero-dependency CJK TF-IDF retrieval |
-| **Collaboration** | `delegate_specialist`, `prove_goal`, `scope_check` | Specialist delegation, goal verification, and Scope diagnostics |
+| **Collaboration & Notify** | `delegate_specialist`, `prove_goal`, `scope_check`, `notify_findings` (low) | Specialist delegation, goal verification, Scope diagnostics & redacted webhooks |
 
 Full parameter schemas and examples are in [docs/TOOLS.md](docs/TOOLS.md).
 
@@ -261,26 +274,26 @@ Full parameter schemas and examples are in [docs/TOOLS.md](docs/TOOLS.md).
 
 ## Console Previews & Report Artifacts
 
-The v0.7.0 local web console uses native HTML/CSS/JS (zero CDN, DOM-safe) with **Light & Dark themes** and **automatic `en` / `zh-CN` / `ja` detection** (screenshots use synthetic `10.10.0.0/28` / `*.lab.test` lab data; see the top hero for Overview):
+The v0.9.0 local web console uses native HTML/CSS/JS (zero CDN, DOM-safe) with **Light & Dark themes** and **automatic `en` / `zh-CN` / `ja` detection** (screenshots use synthetic `10.10.0.0/28` / `*.lab.test` lab data; see the top hero for Overview):
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-graph.png" alt="ARIA-X v0.7.0 exploration graph (Dark theme)" width="100%"><br>
+      <img src="assets/console-graph.png" alt="ARIA-X v0.9.0 exploration graph (Dark theme)" width="100%"><br>
       <sub><strong>Exploration Graph (Dark Theme)</strong>: enlarged layered nodes, direct wheel zoom, lineage highlight &amp; inspector</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-coverage.png" alt="ARIA-X v0.7.0 coverage and attack chains view" width="100%"><br>
+      <img src="assets/console-coverage.png" alt="ARIA-X v0.9.0 coverage and attack chains view" width="100%"><br>
       <sub><strong>Coverage &amp; Attack Chains</strong>: live coverage ring, unprobed-first filters &amp; clickable multi-hop chain cards</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-findings.png" alt="ARIA-X v0.7.0 findings and evidence anchors" width="100%"><br>
+      <img src="assets/console-findings.png" alt="ARIA-X v0.9.0 findings and evidence anchors" width="100%"><br>
       <sub><strong>Findings &amp; Evidence Anchors</strong>: severity-ranked table, CVSS/confidence metadata &amp; Graph link</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-ai-import.png" alt="ARIA-X v0.7.0 Import AI modal" width="100%"><br>
+      <img src="assets/console-ai-import.png" alt="ARIA-X v0.9.0 Import AI modal" width="100%"><br>
       <sub><strong>Import AI Model Modal</strong>: 9 official vendor presets, model chips &amp; runtime-memory API keys</sub>
     </td>
   </tr>
@@ -293,7 +306,7 @@ Every run writes three artifacts under `runs/<run_id>/`: `report.md` (summary, f
 ## State Graph, Execution Controls & Verification
 
 - **Unified 15-Table State Graph**: SQLite WAL unifies the exploration graph (`nodes/edges`) and shared asset graph (`assets/anchors`); a `Finding` simultaneously represents a verified fact, a conclusion node, and an anchored asset artifact.
-- **Execution Controls & Scope**: Startup enforces `scope.authorized = true` with non-empty `targets`; tools enforce Scope, command filtering, and `auto/ask/deny` approval gates; use the Docker backend for OS isolation (templates set `network = "none"`, code default is `"bridge"`); v0.7.0 targets local research (not distributed clusters), ships phase-1 `safety.injection_markers`, and supports CLI/Web resume. See [docs/SECURITY.md](docs/SECURITY.md) & [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Execution Controls & Scope**: Startup enforces `scope.authorized = true` with non-empty `targets`; tools enforce Scope, command filtering, and `auto/ask/deny` approval gates; use the Docker backend for OS isolation (templates set `network = "none"`, code default is `"bridge"`); v0.9.0 targets local research (not distributed clusters), ships phase-1 `safety.injection_markers`, and supports CLI/Web resume. See [docs/SECURITY.md](docs/SECURITY.md) & [docs/ROADMAP.md](docs/ROADMAP.md).
 
 <details>
 <summary>Expand 15-table SQLite state-graph schema</summary>
@@ -328,7 +341,7 @@ bash scripts/dev.sh test        # unit tests only · bash scripts/dev.sh doctor 
 | Document | Contents |
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/FUSION.md](docs/FUSION.md) | Module design, 15-table schema, HTTP API · Upstream mapping vs. ARTEX / Cairn / PentAGI |
-| [docs/TOOLS.md](docs/TOOLS.md) · [docs/SECURITY.md](docs/SECURITY.md) | All 31 built-in tools & risk ratings · Threat model, redaction & disclosure policy |
+| [docs/TOOLS.md](docs/TOOLS.md) · [docs/SECURITY.md](docs/SECURITY.md) | All 35 built-in tools & risk ratings · Threat model, redaction & disclosure policy |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Local/Docker deployment · Roadmap · Full version history |
 
 <details>
@@ -338,7 +351,7 @@ bash scripts/dev.sh test        # unit tests only · bash scripts/dev.sh doctor 
 ARIA-X/
 ├── aria-x                     # no-install launcher (locates Python and sets PYTHONPATH)
 ├── pyproject.toml             # package metadata (zero runtime dependencies)
-├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 built-in tools) / llm / memory / report / server / web
+├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (35 built-in tools) / llm / memory / report / server / web
 ├── tests/                     # 554 unit and integration tests
 ├── examples/                  # local offline demo target, config, and scenario script
 ├── configs/                   # example configuration files

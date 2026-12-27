@@ -1,4 +1,4 @@
-/* ARIA-X v0.7.0 console — vanilla ES2020, no build step, zero CDN, DOM-safe. */
+/* ARIA-X v0.9.0 console — vanilla ES2020, no build step, zero CDN, DOM-safe. */
 (() => {
   "use strict";
 

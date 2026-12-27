@@ -306,6 +306,14 @@
         tool: "web_probe",
         summary: "Probed http://10.10.0.7:8080/admin (403 Forbidden) — asset coverage updated",
       }, runId);
+      emitEvent(projectId, "tool.result", {
+        tool: "http_replay",
+        summary: "Replayed /files evidence with [REDACTED] headers stripped — verdict: identical (200 OK)",
+      }, runId);
+      emitEvent(projectId, "tool.result", {
+        tool: "race_http",
+        summary: "Barrier-synced 5x check on /api/redeem confirmed 2 response groups (2x 200 vs 3x 409)",
+      }, runId);
     });
 
     schedule(4200, () => {
@@ -315,6 +323,10 @@
       baseRun.usage.total_tokens = (baseRun.usage.total_tokens || 0) + 3100;
       emitEvent(projectId, "fact.recorded", {
         summary: "Recorded verified fact for /admin and refreshed coverage & attack chains",
+      }, runId);
+      emitEvent(projectId, "tool.result", {
+        tool: "notify_findings",
+        summary: "Dispatched redacted alert summary via feishu webhook (demo simulation)",
       }, runId);
     });
 
@@ -386,7 +398,7 @@
 
     // Health
     if (method === "GET" && pathname === "/api/health") {
-      return jsonResponse({ ok: true, version: db.config.version || "0.7.0", demo: true, time: nowIso() });
+      return jsonResponse({ ok: true, version: db.config.version || "0.9.0", demo: true, time: nowIso() });
     }
 
     // Config
@@ -687,9 +699,9 @@
     closeBtn.addEventListener("click", () => pill.remove());
 
     const COPY = {
-      "zh-CN": "在线交互演示 · 纯浏览器合成数据（点击「开始运行」/审批/图谱均可实时体验）",
-      ja: "オンライン対話デモ · ブラウザ完結の合成データ（実行・承認・グラフ操作が可能）",
-      en: "Interactive Browser Demo · Synthetic Lab Data (try Start Run, Approvals & Graph)",
+      "zh-CN": "ARIA-X v0.9.0 在线交互演示 · 纯浏览器合成数据（体验实时运行、竞态/重放/IDOR 证据、审批与图谱缩放）",
+      ja: "ARIA-X v0.9.0 オンライン対話デモ · ブラウザ完結の合成データ（実行・承認・競合/リプレイ証拠・グラフ操作）",
+      en: "ARIA-X v0.9.0 Interactive Browser Demo · Synthetic Lab Data (Start Run, Race/Replay/IDOR, Approvals & Graph)",
     };
 
     function syncCopy() {

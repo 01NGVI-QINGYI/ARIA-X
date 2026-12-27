@@ -89,7 +89,7 @@
 
   <rect class="c-exec" x="424" y="214" width="372" height="68" rx="12"/>
   <text x="442" y="240" class="h-prp">制御実行層 — agents · tools · llm</text>
-  <text x="442" y="265" class="s">31 ツール · サンドボックス · Scope + DNS 固定</text>
+  <text x="442" y="265" class="s">35 ツール · サンドボックス · Scope + DNS 固定</text>
 
   <!-- Col 2 -> Col 3 convergence wires -->
   <path class="wire" d="M796 84 C832 84, 832 152, 862 152" marker-end="url(#arr)"/>
@@ -106,7 +106,7 @@
     <path d="M22 11v22M13 22h18" stroke="url(#brandGrad)" stroke-width="1.8" opacity=".6"/>
     <circle cx="22" cy="22" r="4.8" fill="url(#brandGrad)"/>
   </g>
-  <text x="918" y="80" class="h-blu">ARIA-X v0.7.0</text>
+  <text x="918" y="80" class="h-blu">ARIA-X v0.9.0</text>
 
   <rect class="out-row" x="886" y="96" width="270" height="50" rx="9"/>
   <text x="898" y="116" class="out-k">report/</text>

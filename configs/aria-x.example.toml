@@ -15,6 +15,7 @@ deny = []
 allow_private = true
 allow_loopback = true
 max_rps = 3.0
+# noise_profile = "balanced"   # quiet | balanced | aggressive (v0.8.0 burst/in-flight/jitter/backoff)
 ports = [21, 22, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 8000, 8080, 8443, 8888, 9000]
 
 [llm]
@@ -43,6 +44,14 @@ tool_mode = "auto"             # auto | native | prompt
 #             model = "gpt-6.3-astra" (set ARIA_X_API_KEY)
 # Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1",
 #             model = "qwen4" (no API key needed for local)
+# Multi-profile failover chain (v0.8.0, optional):
+# chain = ["primary", "backup"]
+# rotate = false
+# [llm.profiles.primary]
+# provider = "openai"
+# base_url = "https://api.deepseek.com/v1"
+# model = "deepseek-flash"
+# api_key = ""
 
 [budget]
 max_seconds = 1800
@@ -68,6 +77,10 @@ block_destructive = true
 redact_secrets = true
 allow_public_targets = true
 max_command_seconds = 120
+# approval_rules = [{ match = "argv:nmap", action = "allow", name = "allow-recon" }]
+# notify_provider = "feishu"   # feishu | dingtalk | wecom | slack | telegram | generic
+# notify_webhook_url = ""      # https:// only (or localhost http://); payloads redacted before send
+# notify_chat_id = ""          # required when notify_provider = "telegram"
 
 [server]
 host = "127.0.0.1"

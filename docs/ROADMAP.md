@@ -3,7 +3,7 @@
 本文件区分三件事：**已经能用的**、**下一步要做的**、**明确不做的**。
 未实现的内容不会出现在 README 的"特性"里。
 
-## 已实现（截至 v0.7.0）
+## 已实现（截至 v0.9.0）
 
 ### 引擎与状态
 
@@ -61,7 +61,7 @@
 - [x] AGPL-3.0 LICENSE、NOTICE、THIRD_PARTY、FUSION 映射。
 - [x] 中文 README + English README；架构/工具/安全/部署文档。
 
-### v0.2.0 – v0.4.1 新增
+### v0.2.0 – v0.9.0 新增
 
 - [x] 三语 Web 控制台与报告（en / zh-CN / ja），语言切换持久化。
 - [x] SSE 迁移到 Header 认证（`Authorization: Bearer` / `X-ARIA-X-Token`）+ `Last-Event-ID` 续传。
@@ -88,16 +88,18 @@
 - [x] **终端区间授权与 Loot 扩充（v0.5.1）**：terminal CIDR/横杠区间级授权、doctor netexec 检查、JWT/GitLab/Slack/Google 凭据形态与脱敏超集。
 - [x] **AD 套件延续、攻击链组合器与凭据验证（v0.6.0）**：`ad_scan` LDAP/Kerberos、`import_impacket`、三重门控 `credential_test`、报告多跳攻击链组合、黑板分级压缩与 Prompt Injection 标记（phase 1）。
 - [x] **Web 控制台全面重构与控制面补齐（v0.7.0）**：浅/深双主题三栏离线控制台、Coverage & 攻击链视图、大字号直缩放探索图谱、SSE 动效实时指挥抽屉、左侧栏导入 AI 模型弹窗（支持 DeepSeek/GLM/MiniMax/Kimi/Qwen/OpenAI/Anthropic/Ollama/Mock）以及 `/api/projects/<id>/coverage`、`/resume`、`/api/config/llm` 接口。
+- [x] **可靠性与控制面加固（v0.8.0）**：噪声控制器（`scope.noise_profile = quiet|balanced|aggressive`）、多 Profile LLM 故障转移链与 400 安全拒答自动切换、3 次同参失败循环熔断、细粒度 `safety.approval_rules`（`tool:`/`regex:`/`argv:`，含包装器剥离与 `critical` 不可放行）、Scope 非标 IPv4 归一化与 `curl -d` 正文剥离。
+- [x] **Worker Debrief、双会话 IDOR 比对与并发收口（v0.8.5）**：Worker Debrief 结构化字段全链路持久化到 planner `## DEBRIEF` 段（跨轮不消费）、零流量双会话越权比对工具 `diff_identity`（#32）、`http_request` 复用 `Scope.slot()` 启用 `max_in_flight` 并发上限、`curl -H` 引号边界保留。
+- [x] **竞态探测、证据重放与告警通知（v0.9.0）**：`race_http`（#33，`threading.Barrier` 并发同步、响应骨架分组、禁重定向与代理隔离）、`notify_findings`（#34，飞书/钉钉/企微/Slack/Telegram/通用 Webhook，脱敏与 SSRF 防护）、`http_replay`（#35，委托安全传输栈重放证据、`[REDACTED]` 凭据剥离、可选命名会话 CookieJar）。
 
-## v0.5 —— 下一步（按优先级）
+## 下一步（v0.9.x / v1.0 规划）
 
 ### 安全与正确性
 
-- [ ] **审批策略细化**：按工具/参数/目标配置审批规则（当前是按风险等级的统一策略），
-      以及审批超时与自动拒绝。
-- [ ] **prompt injection 标记**：把目标响应标记为不可信数据，增加简单的注入特征提示与
-      高风险动作二次确认。
+- [ ] **审批超时与自动拒绝**：在现有 `safety.approval_rules` 之上补齐审批等待超时策略。
+- [ ] **高风险动作二次确认与专用分类器**：在现有 phase-1 `safety.injection_markers` 之上增强不可信数据隔离。
 - [ ] **per-run 网络策略文档化**：Docker 网络与 scope 的组合矩阵、隔离 lab 参考拓扑。
+- [ ] **`race_http` 增强**：补齐 `dnspin.pin_resolution` 与可选 `session=`/`headers=` 认证态竞态探测。
 
 ### 能力
 
@@ -120,15 +122,10 @@
 - [ ] 发布流程：版本号、CHANGELOG、容器镜像签名/SBOM；
 - [ ] 性能：大图（>10k 节点）下的 `graph_overview` 分页与索引调优。
 
-### v0.5 能力主线（继承自 v0.4.0 规划）
+### 后续能力候选
 
-- [ ] **内网/AD 套件（续）**：在 `ad_scan` 之上扩展 ldap/kerberos 模块与 impacket
-      文本输出 wrapper（golden 夹具锁定格式）。
-- [ ] **覆盖度队列完整版**：资产×探针矩阵的细粒度视图（0.5.0 已做"从未探测"聚合展示）。
-- [ ] **黑板分级压缩**：长程任务的 token 经济。
-- [ ] **攻击链组合器**：finding → 链式叙事，链上扩界点强制审批。
-- [ ] **凭据攻击（opt-in）**：独立模块、显式开启、强制 `approval="ask"`、带锁定检测；
-      不进入默认主链路。
+- [ ] **覆盖度前沿完整版**：资产 × 探针 × 认证态矩阵视图（目前已有未探测资产聚合与 `diff_identity`）。
+- [ ] **AD 深度枚举与黄金夹具**：扩展更多 AD 只读模块与回归夹具。
 
 ## 明确不做
 

@@ -27,13 +27,13 @@
 </p>
 
 <p align="center">
-  <strong>▶ 在线交互体验（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">立即打开 ARIA-X v0.7.0 Web 控制台 Demo →</a></strong><br>
+  <strong>▶ 在线交互体验（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">立即打开 ARIA-X v0.9.0 Web 控制台 Demo →</a></strong><br>
   <sub>纯浏览器离线沙箱 · 合成实验数据 · 支持实时模拟运行、探索图谱缩放、审批决策、导入 AI 与浅/深三语切换</sub>
 </p>
 
 <p align="center">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
-    <img src="assets/console-overview.zh.png" alt="ARIA-X v0.7.0 本地 Web 控制台总览（浅色主题）— 点击体验在线交互 Demo" width="100%">
+    <img src="assets/console-overview.zh.png" alt="ARIA-X v0.9.0 本地 Web 控制台总览（浅色主题）— 点击体验在线交互 Demo" width="100%">
   </a>
 </p>
 <p align="center">
@@ -92,6 +92,8 @@ ARIA-X 将上下文感知的智能体推理与结构化状态管理、工具执�
 - **零依赖 & 离线可验证**：纯 CPython 3.11+ 标准库运行（无需 `pip install`）；执行 `./aria-x demo` 无需 API Key 与网络即可在本机 `127.0.0.1` 跑通内置靶场全闭环。
 - **多模型路由与确定性测试替身**：原生支持 OpenAI 兼容接口（DeepSeek、GLM、MiniMax、vLLM、Ollama、OpenRouter 等）与 Anthropic，支持按角色覆盖模型（`[llm.role_models]`），并内置 `mock` 与 `scenario` 替身。
 - **严格 Scope、多后端沙箱与分级审批**：网络工具发包前强制执行 `Scope.require_url/require_host`（主机/通配/CIDR/区间/`host:port`/URL 前缀/`deny` 优先/单主机限速/重定向逐跳复验/请求级 DNS 钉扎）；支持 `local` / `docker` / `mock` 沙箱与 `auto` / `ask` / `deny` 审批门。
+- **竞态探测、证据重放与告警通知（v0.9.0）**：`race_http` 以 `threading.Barrier` 同步 2–20 并发请求并按响应骨架分组检测 TOCTOU 竞态；`http_replay` 委托安全传输栈重放历史证据（自动剥离 `[REDACTED]` 凭据并支持挂接命名会话复测）；`notify_findings` 支持飞书/钉钉/企微/Slack/Telegram/通用 Webhook 脱敏告警（纯标准库，拦截内网/元数据 SSRF）。
+- **可靠性控制面、Worker Debrief 与双会话 IDOR 验证（v0.8.0–v0.8.5）**：噪声控制器（`scope.noise_profile = quiet|balanced|aggressive` 含 burst/jitter/429-503 退避与 `http_request` 并发上限）、多 Profile LLM 故障转移与 400 安全拒答自动切换、3 次同参失败循环熔断、细粒度 `safety.approval_rules`（`tool:`/`regex:`/`argv:`）、Scope 非标 IPv4 归一化与 `curl -d`/`-H` 防误杀、Worker Debrief 跨轮防重探，以及零流量双会话越权比对工具 `diff_identity`。
 - **全新浅/深双主题三栏离线控制台（v0.7.0）**：原生 HTML/CSS/JS 构建（零 CDN，默认绑定 `127.0.0.1:8787`，支持 Bearer Token 认证）；提供浏览器三语自动识别（`zh-CN` / `ja` / `en`）与左下角语言/主题切换、左侧栏「导入 AI」运行时模型配置（内置 DeepSeek / GLM / MiniMax / Kimi / Qwen / OpenAI / Anthropic / Ollama / Mock 预设，API Key 仅驻留内存）、覆盖度与多跳攻击链视图、大字号直缩放探索图谱、实时 SSE 指挥抽屉（置顶审批队列 + Human Hint）与 Web 断点续跑。
 - **AD 套件延续、多跳攻击链与凭据验证（v0.6.0）**：`ad_scan` 扩展 LDAP 匿名绑定与 Kerberos 88 探测；`import_impacket` 零流量解析 secretsdump/getuserspns（哈希值全程脱敏）；`credential_test` 采用三重门控（配置显式开启 + `ask` 审批 + 每主机 5 次锁定）；报告自动组合多跳攻击链；黑板分级压缩与一阶段 Prompt Injection 启发式标记（`safety.injection_markers`）。
 - **AD/内网探测、Loot 管道与终端区间授权（v0.5.0–v0.5.1）**：`ad_scan` 将 CIDR 展开为逐地址授权（fail-closed）经容器内 netexec 枚举 SMB 并回流资产图；Loot 管道在工具输出命中高精度凭据形态（含 JWT / GitLab / Slack / Google / API Key）时自动生成事实与提示（值永不入库，操作者提示优先）；终端命令同步支持 CIDR/区间级授权检查与覆盖度视图。
@@ -104,7 +106,7 @@ ARIA-X 将上下文感知的智能体推理与结构化状态管理、工具执�
 ## 架构与主循环
 
 <p align="center">
-  <img src="assets/architecture.zh.svg" alt="ARIA-X v0.7.0 架构与主循环" width="100%">
+  <img src="assets/architecture.zh.svg" alt="ARIA-X v0.9.0 架构与主循环" width="100%">
 </p>
 
 单次运行按 `bootstrap → reason → dispatch → worker → persist → report` 主循环推进（详见 [orchestrator.py](src/aria_x/engine/orchestrator.py)），由预算、超时与空转检测控制收敛并在 `persist` 阶段落库审计与 JSONL 事件。
@@ -179,6 +181,7 @@ deny = []                     # deny 规则优先于 targets
 allow_private = true
 allow_loopback = true
 max_rps = 3.0
+# noise_profile = "balanced"  # 可选：quiet | balanced | aggressive（突发/并发/抖动/429-503 退避）
 
 [llm]
 provider = "openai"           # mock | scenario | openai | anthropic | ollama
@@ -196,6 +199,13 @@ tool_mode = "auto"            # auto | native | prompt
 # Anthropic:  provider = "anthropic", base_url = "https://api.anthropic.com", model = "claude-sonnet-5-5"
 # OpenAI:     provider = "openai", base_url = "https://api.openai.com/v1", model = "gpt-6.3-astra"
 # Ollama:     provider = "ollama", base_url = "http://127.0.0.1:11434/v1", model = "qwen4" (本地无需 API Key)
+# 多 Profile 故障转移链（v0.8.0，可选）：
+# chain = ["primary", "backup"]
+# rotate = false
+# [llm.profiles.primary]
+# provider = "openai"
+# base_url = "https://api.deepseek.com/v1"
+# model = "deepseek-flash"
 
 [budget]
 max_seconds = 1800
@@ -224,6 +234,9 @@ injection_markers = true      # 一阶段 Prompt Injection 启发式标记
 credential_testing = false    # 需与 approval = "ask" 同时启用才开放 credential_test
 allow_public_targets = true   # false 时拒绝公网目标（fail-closed）
 max_command_seconds = 120
+# approval_rules = [{ match = "argv:nmap", action = "allow", name = "allow-recon" }]
+# notify_provider = "feishu"    # feishu | dingtalk | wecom | slack | telegram | generic
+# notify_webhook_url = ""       # 仅允许 https://（或 localhost http://），外发前自动脱敏
 
 [server]
 host = "127.0.0.1"
@@ -245,13 +258,13 @@ retry_failed_tasks = 1
 | :--- | :--- | :--- |
 | **终端与文件** | `terminal_exec` (high)、`file_read` (medium)、`file_write` (high)、`file_list` (low) | 沙箱隔离 + Path Jail + 命令策略与 CIDR/区间检查 |
 | **交互会话（PTY）** | `session_open` (high)、`session_send` (high)、`session_read`、`session_close`、`session_list` | 受控交互终端；同套 Scope 与命令策略，最多 4 并发 |
-| **目标网络探测** | `http_request`、`dns_lookup`、`port_scan` (high)、`tls_probe`、`web_probe` | 每次调用前强制 `Scope` 白名单、限速、重定向复验与 DNS 钉扎 |
-| **扫描与离线回流** | `import_scan` (medium)、`import_impacket` (medium) | 解析 nmap/nuclei/ffuf 与 Impacket 输出；零网络流量、哈希脱敏 |
+| **目标网络探测** | `http_request`、`dns_lookup`、`port_scan` (high)、`tls_probe`、`web_probe`、`race_http` (medium)、`http_replay` (medium) | 每次调用前强制 `Scope` 白名单、限速、重定向复验与 DNS 钉扎 |
+| **扫描与离线回流** | `import_scan` (medium)、`import_impacket` (medium)、`diff_identity` (low) | 解析 nmap/nuclei/ffuf 与 Impacket 输出、双会话越权比对；零网络流量、哈希脱敏 |
 | **AD/内网与凭据验证** | `ad_scan` (high)、`credential_test` (critical, opt-in) | `ad_scan`（SMB/LDAP/Kerberos）逐地址 fail-closed；`credential_test` 三重门控 |
 | **外部资料检索** | `web_search` | 仅查公开资料，不接触测试目标 |
 | **黑板与图谱** | `add_fact`、`add_finding`、`add_asset`、`anchor_node`、`graph_query` | 状态图节点、边、资产锚点与证据写入 |
 | **计划与记忆** | `todo_update`、`search_traces`、`memory_store`、`memory_search` | 跨唤醒计划维护与零依赖 CJK TF-IDF 轨迹检索 |
-| **专家协作与诊断** | `delegate_specialist`、`prove_goal`、`scope_check` | 窄问题子代理委托、目标验证与 Scope 自检 |
+| **专家协作与通知** | `delegate_specialist`、`prove_goal`、`scope_check`、`notify_findings` (low) | 窄问题子代理委托、目标验证、Scope 自检与脱敏 Webhook 通知 |
 
 各工具参数 Schema 与示例见 [docs/TOOLS.md](docs/TOOLS.md)。
 
@@ -259,26 +272,26 @@ retry_failed_tasks = 1
 
 ## 控制台预览与报告产物
 
-v0.7.0 本地 Web 控制台基于原生 HTML/CSS/JS（零 CDN、纯 DOM），支持**浅/深双主题**与**中/英/日自动识别**（下方为隔离合成数据 `10.10.0.0/28` / `*.lab.test`；总览界面见页首）：
+v0.9.0 本地 Web 控制台基于原生 HTML/CSS/JS（零 CDN、纯 DOM），支持**浅/深双主题**与**中/英/日自动识别**（下方为隔离合成数据 `10.10.0.0/28` / `*.lab.test`；总览界面见页首）：
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-graph.zh.png" alt="ARIA-X v0.7.0 探索图谱（深色主题）" width="100%"><br>
+      <img src="assets/console-graph.zh.png" alt="ARIA-X v0.9.0 探索图谱（深色主题）" width="100%"><br>
       <sub><strong>探索图谱（深色主题）</strong>：大字号分层卡片、滚轮直缩放、节点血缘高亮与详情检查器</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-coverage.zh.png" alt="ARIA-X v0.7.0 覆盖度与攻击链视图" width="100%"><br>
+      <img src="assets/console-coverage.zh.png" alt="ARIA-X v0.9.0 覆盖度与攻击链视图" width="100%"><br>
       <sub><strong>覆盖度与攻击链</strong>：实时覆盖率圆环、未探测优先清单与可跳转图谱的多跳攻击链</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-findings.zh.png" alt="ARIA-X v0.7.0 安全发现与证据锚点" width="100%"><br>
+      <img src="assets/console-findings.zh.png" alt="ARIA-X v0.9.0 安全发现与证据锚点" width="100%"><br>
       <sub><strong>安全发现与证据锚点</strong>：严重度分级排序、CVSS/置信度与「在血缘图谱定位」跳转</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-ai-import.zh.png" alt="ARIA-X v0.7.0 导入 AI 模型配置弹窗" width="100%"><br>
+      <img src="assets/console-ai-import.zh.png" alt="ARIA-X v0.9.0 导入 AI 模型配置弹窗" width="100%"><br>
       <sub><strong>导入 AI 模型配置</strong>：9 厂商官方预设、模型芯片与内存级 API Key 管理</sub>
     </td>
   </tr>
@@ -326,7 +339,7 @@ bash scripts/dev.sh test        # 仅运行单元测试 · bash scripts/dev.sh d
 | 文档路径 | 内容说明 |
 | :--- | :--- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/FUSION.md](docs/FUSION.md) | 模块职责、15 表 Schema、HTTP API · 与上游三项目的逐项架构映射 |
-| [docs/TOOLS.md](docs/TOOLS.md) · [docs/SECURITY.md](docs/SECURITY.md) | 31 个内置工具 Schema 与风险 · 威胁模型、脱敏与漏洞披露 |
+| [docs/TOOLS.md](docs/TOOLS.md) · [docs/SECURITY.md](docs/SECURITY.md) | 35 个内置工具 Schema 与风险 · 威胁模型、脱敏与漏洞披露 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | 部署与排障 · 路线图 · 版本变更记录 |
 
 <details>
@@ -336,7 +349,7 @@ bash scripts/dev.sh test        # 仅运行单元测试 · bash scripts/dev.sh d
 ARIA-X/
 ├── aria-x                     # 免安装启动器（自动定位 Python 并设置 PYTHONPATH）
 ├── pyproject.toml             # 包元数据配置（无第三方运行时依赖）
-├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (31 个内置工具) / llm / memory / report / server / web
+├── src/aria_x/                # cli / config / models / events / store / engine / agents / tools (35 个内置工具) / llm / memory / report / server / web
 ├── tests/                     # 554 个单元与集成测试
 ├── examples/                  # 本机离线教学靶场、演示配置与确定性剧本
 ├── configs/                   # 配置文件模板

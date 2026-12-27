@@ -26,13 +26,13 @@
 </p>
 
 <p align="center">
-  <strong>▶ オンライン対話デモ（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">ARIA-X v0.7.0 Web コンソールを体験 →</a></strong><br>
+  <strong>▶ オンライン対話デモ（GitHub Pages）：<a href="https://01ngvi-qingyi.github.io/ARIA-X/">ARIA-X v0.9.0 Web コンソールを体験 →</a></strong><br>
   <sub>ブラウザ完結の合成データ · リアルタイム実行デモ・探索グラフ操作・承認・Import AI・日英中＆ライト/ダーク切替対応</sub>
 </p>
 
 <p align="center">
   <a href="https://01ngvi-qingyi.github.io/ARIA-X/">
-    <img src="assets/console-overview.ja.png" alt="ARIA-X v0.7.0 ローカル Web コンソール概要（ライトテーマ）— クリックしてオンラインデモを起動" width="100%">
+    <img src="assets/console-overview.ja.png" alt="ARIA-X v0.9.0 ローカル Web コンソール概要（ライトテーマ）— クリックしてオンラインデモを起動" width="100%">
   </a>
 </p>
 <p align="center">
@@ -57,12 +57,14 @@ ARIA-X は **ARTEX、Cairn、PentAGI** の設計思想を取り入れ、標準�
 | **[Cairn](https://github.com/oritera/Cairn)** | `Fact/Intent/Hint` 黒板、OODA 状態空間探索 | AGPL-3.0 |
 | **[PentAGI](https://github.com/vxcontrol/pentagi)** | 専門エージェント委任、LLM ルータ、隔離実行と記憶 | MIT |
 
-## 主な機能（v0.7.0）
+## 主な機能（v0.9.0）
 
 - **デュアルグラフによる状態管理**：探索ノード・エッジと資産・アンカーを SQLite に保存し、事実・仮説・発見事項を追跡します。
 - **実行予算に基づく自律的な探索**：`bootstrap → reason → dispatch → explore → persist → report` の処理を、時間・モデル呼び出し・トークン・ツール呼び出しなどの予算と空転検出で制御します。
 - **役割別マルチエージェント構成**：Planner、Bootstrap、Worker、Reporter と、`researcher` / `coder` / `adviser` / `memorist` の専門エージェントを分離します。
 - **35 種類の内蔵ツール**：ファイル・ターミナル操作、HTTP/DNS/TCP/TLS 検証、ブラックボード・資産管理、検索、専門エージェントへの委任、目標検証などを提供します。
+- **競合検証・証跡リプレイ・通知連携（v0.9.0）**：`race_http` は `threading.Barrier` 同期の 2〜20 並列リクエストで TOCTOU 競合を検出し、`http_replay` は安全な HTTP 転送層経由で証跡を再送（`[REDACTED]` 資格情報は除外・名前付きセッション連携対応）、`notify_findings` は飛書／DingTalk／WeCom／Slack／Telegram／汎用 Webhook へマスク済み通知を送出します（内部／メタデータ SSRF 遮断）。
+- **信頼性制御面・Worker Debrief・二重セッション IDOR 検証（v0.8.0–v0.8.5）**：ノイズ制御（`scope.noise_profile`：burst/jitter/429-503 バックオフ・`http_request` 同時実行数上限）、複数プロファイル LLM フェイルオーバーと 400 拒否自動切替、3 回連続失敗サーキットブレーカー、`safety.approval_rules`、非標準 IPv4 正規化、Worker Debrief 永続化、オフライン比較ツール `diff_identity` を備えます。
 - **ローカル Web コンソール（v0.7.0）**：標準では `127.0.0.1:8787` にバインドし、外部 CDN ゼロでライト／ダーク両テーマの 3 カラム UI、SSE ライブ指揮ドロワー、カバレッジ＆攻撃チェーン画面、直ズーム探索グラフ、左サイドバーの「Import AI」モデル設定および Web 再開機能を提供します。ブラウザ言語から `English` / `简体中文` / `日本語` を自動判定し、左下コントロールで切替可能です（表示ラベルのみ切替、レポート本文は維持）。
 - **AD 拡張・多段攻撃チェーン・資格情報検証（v0.6.0）**：`ad_scan` に LDAP 匿名バインドと Kerberos 88 検証を追加し、`import_impacket`（secretsdump / getuserspns・ハッシュはマスク）、三重ゲート `credential_test`、多段攻撃チェーン合成、階層型ブラックボード圧縮、および第 1 段階 Prompt Injection マーカー検出（`safety.injection_markers`）を実装しました。
 - **AD 探索・Loot パイプライン・ターミナル範囲認可（v0.5.0–v0.5.1）**：`ad_scan`（SMB）の CIDR 単位 fail-closed 認可、高精度資格情報パターン（JWT / GitLab / Slack / Google 等）の自動 Loot 通知（値は永続化しない・操作者指示優先）、カバレッジ認識計画、およびターミナル CIDR／範囲チェックを備えます。
@@ -75,7 +77,7 @@ ARIA-X は **ARTEX、Cairn、PentAGI** の設計思想を取り入れ、標準�
 ## アーキテクチャ
 
 <p align="center">
-  <img src="assets/architecture.ja.svg" alt="ARIA-X v0.7.0 のアーキテクチャとメインループ" width="100%">
+  <img src="assets/architecture.ja.svg" alt="ARIA-X v0.9.0 のアーキテクチャとメインループ" width="100%">
 </p>
 
 1 回の実行は `bootstrap → reason → dispatch → worker → persist → report` のメインループで進行し（[orchestrator.py](src/aria_x/engine/orchestrator.py)）、予算・タイムアウト・アイドル判定で収束を制御します。ツール実行は `ToolRegistry` に集約され、Scope・承認・監査を強制します。詳しくは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) と [docs/SECURITY.md](docs/SECURITY.md) を参照してください。
@@ -106,26 +108,26 @@ export ARIA_X_AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(
 
 ## コンソールの画面
 
-v0.7.0 のローカル Web コンソールは、ライト／ダーク両テーマと 3 言語自動判定（`en` / `zh-CN` / `ja`）を備えています。以下の画面は隔離されたローカル実験環境の合成データ（`10.10.0.0/28`、`*.lab.test`）から取得しています（概要画面はページ上部を参照）。
+v0.9.0 のローカル Web コンソールは、ライト／ダーク両テーマと 3 言語自動判定（`en` / `zh-CN` / `ja`）を備えています。以下の画面は隔離されたローカル実験環境の合成データ（`10.10.0.0/28`、`*.lab.test`）から取得しています（概要画面はページ上部を参照）。
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-graph.ja.png" alt="ARIA-X v0.7.0 探索グラフ（ダークテーマ）" width="100%"><br>
+      <img src="assets/console-graph.ja.png" alt="ARIA-X v0.9.0 探索グラフ（ダークテーマ）" width="100%"><br>
       <sub><strong>探索グラフ（ダークテーマ）</strong>：拡大フォントの階層カード、ホイール直ズーム、系統ハイライトと詳細インスペクタ</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-coverage.ja.png" alt="ARIA-X v0.7.0 カバレッジ＆攻撃チェーン画面" width="100%"><br>
+      <img src="assets/console-coverage.ja.png" alt="ARIA-X v0.9.0 カバレッジ＆攻撃チェーン画面" width="100%"><br>
       <sub><strong>カバレッジ＆攻撃連鎖</strong>：資産カバレッジ率リング、未探索優先リスト、グラフ連携型の多段攻撃チェーン</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-findings.ja.png" alt="ARIA-X v0.7.0 検出結果と証拠アンカー" width="100%"><br>
+      <img src="assets/console-findings.ja.png" alt="ARIA-X v0.9.0 検出結果と証拠アンカー" width="100%"><br>
       <sub><strong>検出事項と証拠アンカー</strong>：深刻度別一覧、CVSS／信頼度、グラフ位置確認リンク</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="assets/console-ai-import.ja.png" alt="ARIA-X v0.7.0 AI モデル設定のインポートモーダル" width="100%"><br>
+      <img src="assets/console-ai-import.ja.png" alt="ARIA-X v0.9.0 AI モデル設定のインポートモーダル" width="100%"><br>
       <sub><strong>AI モデル設定モーダル</strong>：9 ベンダー公式プリセット、モデルチップ、サーバーメモリ保持 API キー管理</sub>
     </td>
   </tr>
@@ -152,7 +154,7 @@ ARIA-X は、対象 Scope、承認ゲート、コマンドポリシー、監査�
 | [docs/SECURITY.md](docs/SECURITY.md) | 技術的な安全制御と制限 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 導入と実行環境 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 実装済み機能と今後の予定 |
-| [CHANGELOG.md](CHANGELOG.md) | v0.7.0 までの変更履歴（Web コンソール刷新・AD 連携・多段攻撃チェーン・セキュリティ強化など） |
+| [CHANGELOG.md](CHANGELOG.md) | v0.9.0 までの変更履歴（競合検証・証跡リプレイ・通知・信頼性制御面・Web コンソール刷新・AD 連携など） |
 
 ## ライセンスと謝辞
 

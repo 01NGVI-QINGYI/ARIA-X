@@ -3,6 +3,28 @@
 All notable changes to ARIA-X are documented here. ARIA-X is pre-1.0; interfaces may
 change, but persisted schema changes will include a migration note.
 
+## [0.9.0] — 2026-12-27
+
+### Added
+
+- **`race_http` tool (#33)**: concurrent race condition testing. Fires N
+  simultaneous requests (2-20, synchronized via threading.Barrier) and groups
+  responses by (status, body skeleton, content-type, cookie count). Minority
+  response groups indicate TOCTOU/race vulnerabilities. Creates a medium-
+  severity finding when a race is detected.
+- **`notify_findings` tool (#34)**: webhook notifications for high/critical
+  findings. Supports 飞书/Lark, 钉钉/DingTalk, 企业微信/WeCom, Slack, Telegram,
+  and generic JSON webhooks — all via pure standard-library urllib.request.
+  Configure with `safety.notify_webhook_url + safety.notify_provider`.
+- **`http_replay` tool (#35)**: replays a captured HTTP request from an evidence
+  file. [REDACTED] credentials are stripped and never replayed; optionally
+  hooks into a named session's CookieJar for fresh authentication. Compares
+  original vs new response (status + JSON body skeleton). Verdicts: identical,
+  status_changed, body_changed. Use for vulnerability retests or detecting
+  target behavior changes.
+
+- Tool catalog 32 → 35. Test count: 538 → 554.
+
 ## [0.8.5] — 2026-12-27
 
 ### Added

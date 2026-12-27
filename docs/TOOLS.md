@@ -16,7 +16,7 @@
 > 但它不是运行时沙箱。真正的隔离来自 `sandbox.backend`（Docker）与 `Scope`；
 > `critical` 目前没有内置工具使用。
 
-## 总表（32 个）
+## 总表（35 个）
 
 | 名称 | 风险 | Scope | 必需参数 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,9 @@
 | `web_probe` | medium | 是 | `base_url` | 小字典路径探测；软 404 基线 + robots/sitemap/HTML 端点候选入库 |
 | `web_search` | low | — | `query` | 外部研究搜索（非目标流量） |
 | `import_impacket` | medium | — | `source` | 解析 impacket secretsdump/getuserspns 输出入库；零网络流量，哈希值永不存储 |
+| `race_http` | medium | — | `url`, `method`, `concurrency`, `rounds`, `body` | 并发竞态探测（TOCTOU/并发越权）；Barrier 同步齐发；少数派响应组自动建 medium 级 finding |
+| `http_replay` | medium | — | `evidence`, `session`, `headers` | 从证据文件重放 HTTP 请求；[REDACTED] 凭据剥离；对比原始响应 |
+| `notify_findings` | low | — | `finding_id` | Webhook 通知高危 finding（飞书/钉钉/企微/Slack/Telegram）|
 | `diff_identity` | low | — | `baseline`, `comparison` | 双会话越权对比（IDOR/BOLA）；零网络流量；确认后自动建 high 级 finding |
 | `import_scan` | medium | — | `source` | 解析 nmap/-oX、nuclei/-jsonl、ffuf JSON 落库资产/发现；无网络流量 |
 | `credential_test` | critical | 是 | `protocol`, `username`, `hosts` | 凭据测试（opt-in：需 safety.credential_testing=true + approval=ask）；per-host 锁定计数 |
